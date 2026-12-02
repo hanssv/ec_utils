@@ -37,7 +37,8 @@ list_suites() ->
     jubjub,
     kzg,
     circom,
-    plonk
+    plonk,
+    silent_payments
   ].
 
 -spec get_benchmarks(atom() | string() | binary()) -> [ecu_bench_runner:bench_def()].
@@ -95,7 +96,8 @@ all_benchmarks() ->
     jubjub_benchmarks(),
     kzg_benchmarks(),
     circom_benchmarks(),
-    plonk_benchmarks()
+    plonk_benchmarks(),
+    silent_payments_benchmarks()
   ]).
 
 %% ===================================================================
@@ -2302,6 +2304,103 @@ plonk_benchmarks() ->
         false ->
           []
       end;
+    _ ->
+      []
+  end.
+
+%% ===================================================================
+%% Silent Payments (BIP-352)
+%% ===================================================================
+
+silent_payments_benchmarks() ->
+  case code:ensure_loaded(ecu_silent_payments) of
+    {module, ecu_silent_payments} ->
+      ScanSK = <<16#1111111111111111111111111111111111111111111111111111111111111111:256>>,
+      SpendSK = <<16#2222222222222222222222222222222222222222222222222222222222222222:256>>,
+      ScanPK = ecu_secp256k1:compress(ecu_secp256k1:scalar_mul_base(ScanSK)),
+      SpendPK = ecu_secp256k1:compress(ecu_secp256k1:scalar_mul_base(SpendSK)),
+      {ok, Addr} = ecu_silent_payments:encode_address(ScanPK, SpendPK, mainnet),
+      InSK = <<16#3333333333333333333333333333333333333333333333333333333333333333:256>>,
+      InPK = ecu_secp256k1:compress(ecu_secp256k1:scalar_mul_base(InSK)),
+      Op = <<1:256, 0:32/little>>,
+      {ok, OutMap} = ecu_silent_payments:create_outputs([{InSK, false}], [Op], [Addr]),
+      [OutXOnly] = maps:get(Addr, OutMap),
+      Base = [
+        #{
+          id => sp_encode_address,
+          name => <<"Silent Payments Encode Address (Pure Erlang)">>,
+          group => silent_payments,
+          run => fun() -> ecu_silent_payments:encode_address(ScanPK, SpendPK, mainnet) end
+        },
+        #{
+          id => sp_decode_address,
+          name => <<"Silent Payments Decode Address (Pure Erlang)">>,
+          group => silent_payments,
+          run => fun() -> ecu_silent_payments:decode_address(Addr) end
+        },
+        #{
+          id => sp_create_outputs,
+          name => <<"Silent Payments Create Outputs (Pure Erlang)">>,
+          group => silent_payments,
+          run => fun() -> ecu_silent_payments:create_outputs([{InSK, false}], [Op], [Addr]) end
+        },
+        #{
+          id => sp_scan_outputs,
+          name => <<"Silent Payments Scan Outputs (Pure Erlang)">>,
+          group => silent_payments,
+          run => fun() ->
+            ecu_silent_payments:scan_outputs(
+              ScanSK, SpendPK, [0], [InPK], [Op], [OutXOnly]
+            )
+          end
+        }
+      ],
+      NifBenches =
+        case code:ensure_loaded(ecu_silent_payments_nif) of
+          {module, ecu_silent_payments_nif} ->
+            case ecu_silent_payments_nif:is_available() of
+              true ->
+                [
+                  #{
+                    id => sp_encode_address_nif,
+                    name => <<"Silent Payments Encode Address (Rust NIF silentpayments)">>,
+                    group => silent_payments,
+                    run => fun() ->
+                      ecu_silent_payments_nif:encode_address(ScanPK, SpendPK, <<"mainnet">>)
+                    end
+                  },
+                  #{
+                    id => sp_decode_address_nif,
+                    name => <<"Silent Payments Decode Address (Rust NIF silentpayments)">>,
+                    group => silent_payments,
+                    run => fun() -> ecu_silent_payments_nif:decode_address(Addr) end
+                  },
+                  #{
+                    id => sp_create_outputs_nif,
+                    name => <<"Silent Payments Create Outputs (Rust NIF silentpayments)">>,
+                    group => silent_payments,
+                    run => fun() ->
+                      ecu_silent_payments_nif:create_outputs([{InSK, false}], [Op], [Addr])
+                    end
+                  },
+                  #{
+                    id => sp_scan_outputs_nif,
+                    name => <<"Silent Payments Scan Outputs (Rust NIF silentpayments)">>,
+                    group => silent_payments,
+                    run => fun() ->
+                      ecu_silent_payments_nif:scan_outputs(
+                        ScanSK, SpendPK, [], [InPK], [Op], [OutXOnly], <<"mainnet">>
+                      )
+                    end
+                  }
+                ];
+              false ->
+                []
+            end;
+          _ ->
+            []
+        end,
+      Base ++ NifBenches;
     _ ->
       []
   end.

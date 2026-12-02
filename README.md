@@ -9,7 +9,7 @@ BIP-340 Schnorr, **ML-DSA / FIPS 204**, **SLH-DSA / FIPS 205**), threshold signa
 pairing-friendly cryptography & zero-knowledge proof verification (**BLS12-381**, **BN254**, **Groth16**, **PLONK**, **BabyJubjub**, **Jubjub**, **Pedersen**, **KZG / EIP-4844**, **Circom / ZoKrates R1CS & WTNS**),
 Hash-to-Curve (RFC 9380), Verifiable Random Functions (VRF / RFC 9381),
 hierarchical deterministic wallets (BIP-32, SLIP-0010, AEX-10),
-mnemonics (BIP-39), and address encodings (Base58, Base58Check, Bech32, Bech32m).
+mnemonics (BIP-39), **Silent Payments (BIP-352)**, and address encodings (Base58, Base58Check, Bech32, Bech32m).
 
 This library has **zero external C or third-party dependencies** in production
 and runs completely self-contained on the BEAM. Reference NIFs in `crates/`
@@ -262,6 +262,26 @@ Alpha = <<"entropy-seed-for-leader-election">>,
 {SecpPK, SecpSK} = ecu_vrf:keypair(secp256k1_sha256_tai),
 {ok, SecpProof} = ecu_vrf:prove(secp256k1_sha256_tai, SecpSK, Alpha),
 {ok, SecpBeta} = ecu_vrf:verify(secp256k1_sha256_tai, SecpPK, SecpProof, Alpha).
+```
+
+### Silent Payments (BIP-352)
+
+Pure-Erlang implementation of Bitcoin Silent Payments (`sp1...` / `tsp1...` / `sprt1...`) with labeled addresses, Taproot parity handling, output derivation, and transaction scanning:
+
+```erlang
+%% Receiver encodes a version-0 Bech32m Silent Payment address
+ScanPK = ecu_secp256k1:compress(ecu_secp256k1:scalar_mul_base(ScanSK)),
+SpendPK = ecu_secp256k1:compress(ecu_secp256k1:scalar_mul_base(SpendSK)),
+{ok, Addr} = ecu_silent_payments:encode_address(ScanPK, SpendPK, mainnet),
+
+%% Sender derives unique Taproot x-only output keys from eligible inputs & outpoints
+{ok, OutMap} = ecu_silent_payments:create_outputs([{InSK, false}], [Outpoint], [Addr]),
+[OutXOnly] = maps:get(Addr, OutMap),
+
+%% Receiver scans candidate transaction outputs and recovers the spending key
+{ok, [#{output := OutXOnly, tweak := Tweak}]} =
+  ecu_silent_payments:scan_outputs(ScanSK, SpendPK, [0], [InPK], [Outpoint], [OutXOnly]),
+{ok, FullSpendSK} = ecu_silent_payments:derive_spend_key(SpendSK, Tweak).
 ```
 
 ### Quantum-Resistant Key Encapsulation (ML-KEM / FIPS 203) & Hybrid Key Exchange
@@ -989,6 +1009,10 @@ the library incorporates key algorithmic optimizations:
 | **vrf verify (secp256k1 TAI)** | — | **1.72 ms** | — | 144 µs (vrf_fun Rust NIF) | 12.0× |
 | **vrf prove (secp256k1 SSWU)** | — | **926 µs** | — | — | — |
 | **vrf verify (secp256k1 SSWU)** | — | **1.73 ms** | — | — | — |
+| **silent payments encode address** | — | **38.3 µs** | — | 9.01 µs (`silentpayments` Rust NIF) | 4.26× |
+| **silent payments decode address** | — | **41.4 µs** | — | 9.00 µs (`silentpayments` Rust NIF) | 4.60× |
+| **silent payments create outputs** | — | **1.15 ms** | — | 90.9 µs (`silentpayments` Rust NIF) | 12.6× |
+| **silent payments scan outputs** | — | **2.00 ms** | — | 152.5 µs (`silentpayments` Rust NIF) | 13.1× |
 
 *Notes:*
 - *Pure Erlang point addition is faster than `enacl` because calling the NIF incurs marshalling and point decompression overhead.*
@@ -1003,6 +1027,7 @@ the library incorporates key algorithmic optimizations:
 - *Circom R1CS and WTNS reference benchmarks use an optional test NIF (`crates/circom_nif`) wrapping official `r1cs-file` and `wtns-file` crates, buildable via `make circom_reference`.*
 - *PLONK universal zk-SNARK reference benchmarks use an optional Arkworks test NIF (`crates/plonk_nif`) buildable via `make plonk_reference`.*
 - *VRF (RFC 9381) reference benchmarks use an optional Rust test NIF (`crates/vrf_nif`) wrapping `vrf-rfc9381` and `vrf_fun`, buildable via `make vrf_reference`.*
+- *Silent Payments (BIP-352) reference benchmarks use an optional Rust test NIF (`crates/silent_payments_nif`) wrapping `silentpayments`, buildable via `make silent_payments_reference`.*
 - *Pure Erlang SLH-DSA signing executes ~80,000 hash operations. SHA-2 parameter sets (`slh_dsa_sha2_128f` at 346 ms) are ~24× faster than SHAKE parameter sets (`slh_dsa_shake_128f` at 8.20 s) because Keccak-f[1600] operates on 64-bit uints that exceed BEAM's 60-bit `smallint` range and lack SIMD vectorization. In contrast, native OpenSSL uses multi-buffer SIMD (AVX2/AVX-512) to compute 4–8 Keccak states concurrently, reaching 27.2 ms.*
 - *All reference NIFs can be built together using `make reference_nifs`.*
 
@@ -1038,6 +1063,7 @@ See [ROADMAP.md](ROADMAP.md) for details on completed milestones and planned cry
 - **Native Cryptographic Independence**: 100% pure-Erlang fallback for hashing, HMAC, and CSPRNG entropy via `ecu_compat` and `ecu_entropy` `[Completed]`.
 - **Pairing-Friendly Cryptography, zk-SNARKs & Poseidon (BLS12-381 & BN254)**: BLS signatures, BN254 / BLS12-381 curve arithmetic & optimal Ate pairings, Groth16 proof verification, and Poseidon algebraic hashing `[Completed]`.
 - **In-Circuit Curves & Circuit Tooling**: BabyJubjub, Jubjub, Montgomery ladders, Pedersen hash/commitments, RedJubjub (ZIP 215/216), KZG commitments (EIP-4844), Circom 2 / ZoKrates R1CS & WTNS, and PLONK verification `[Completed]`.
+- **Silent Payments (BIP-352)**: Pure-Erlang stealth addresses (`sp1...` / `tsp1...` / `sprt1...`), labeled spend keys, sender output derivation, and receiver scanning `[Completed]`.
 
 Security Considerations & Limitations
 -------------------------------------
