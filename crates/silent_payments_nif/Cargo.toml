@@ -1,0 +1,12 @@
+[package]
+name = "ecu_silent_payments_nif"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "ecu_silent_payments_nif"
+crate-type = ["cdylib"]
+
+[dependencies]
+rustler = "0.39.0"
+silentpayments = "0.8.1"

@@ -321,14 +321,18 @@ This document outlines planned enhancements, cryptographic extensions, and archi
 
 ---
 
-## 21. BIP-352: Silent Payments (secp256k1)
+## 21. BIP-352: Silent Payments (secp256k1) `[Completed]`
 
 - **Standard**: [BIP-352](https://github.com/bitcoin/bips/blob/master/bip-0352.mediawiki) (Silent Payments).
 - **Goal**: Implement private, reusable Bitcoin stealth addresses with zero on-chain linkability.
-- **Features**:
-  - Silent payment address encoding/decoding (`sp1...` bech32m format).
-  - Sender key aggregation, shared secret derivation ($k \cdot (A_{scan} + B_{scan})$), and output tweak generation.
-  - Receiver scanning algorithm for detecting incoming transactions across UTXO sets without revealing public keys.
+- **Features `[Completed]`**:
+  - `ecu_silent_payments`: Pure-Erlang BIP-352 implementation:
+    - Bech32m Silent Payment address encoding/decoding (`sp1...`, `tsp1...`, `sprt1...`).
+    - Label tweak and labeled address derivation (`create_label_scalar/2`, `create_label/3`, `create_labeled_address/4`).
+    - Input key aggregation with Taproot odd-$y$ parity handling (`aggregate_input_private_keys/1`, `aggregate_input_pubkeys/1`, `input_hash/2`).
+    - Sender output derivation (`create_outputs/3`) and receiver scanning with tweak recovery (`scan_outputs/6`, `derive_spend_key/2`).
+  - Rust reference test oracle (`crates/silent_payments_nif` & `test/ecu_silent_payments_nif.erl`) wrapping `silentpayments` for differential fuzzing and benchmarking.
+  - Comprehensive EUnit tests (`silent_payments_tests.erl`), QuickCheck properties (`silent_payments_eqc.erl`), and benchmarks (`bench/ecu_bench_suites.erl`).
 
 ---
 
