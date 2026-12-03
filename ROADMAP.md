@@ -336,13 +336,17 @@ This document outlines planned enhancements, cryptographic extensions, and archi
 
 ---
 
-## 22. Post-Quantum Hybrid Handshake: PQXDH (Signal)
+## 22. Post-Quantum Hybrid Handshake: PQXDH (Signal) `[Completed]`
 
-- **Standard**: [Signal PQXDH Specification](https://signal.org/docs/specifications/pqxdh/) (Post-Quantum Extended Diffie-Hellman).
-- **Goal**: Quantum-resistant asynchronous authenticated key agreement combining classical X25519 ECDH and ML-KEM-768.
-- **Features**:
-  - Prekey bundle encoding with both classical Curve25519 and ML-KEM-768 encapsulation keys.
-  - Four-part shared secret derivation with post-quantum security guarantees against "harvest now, decrypt later" attacks.
+- **Standard**: [Signal PQXDH Specification](https://signal.org/docs/specifications/pqxdh/) (Post-Quantum Extended Diffie-Hellman) & [XEdDSA](https://signal.org/docs/specifications/xeddsa/).
+- **Goal**: Quantum-resistant asynchronous authenticated key agreement combining classical X25519 ECDH and ML-KEM (`ml_kem_1024` and `ml_kem_768`).
+- **Features `[Completed]`**:
+  - `ecu_pqxdh`: Pure-Erlang Signal PQXDH implementation:
+    - XEdDSA Curve25519 prekey signing and verification (`xeddsa_sign/2,3`, `xeddsa_verify/3`).
+    - Signed prekey bundle construction and verification (`create_bundle/4,5`, `verify_bundle/1`).
+    - Four-part X25519 DH + ML-KEM encapsulation/decapsulation + HKDF-SHA512 key derivation (`initiate/2,3`, `respond/2,3`) with contributory ECDH checks.
+  - Rust reference test oracle (`crates/pqxdh_nif` & `test/ecu_pqxdh_nif.erl`) wrapping `xeddsa`, `x25519-dalek`, `ml-kem`, and `hkdf` for differential fuzzing and benchmarking.
+  - Comprehensive EUnit tests (`pqxdh_tests.erl`), QuickCheck properties (`pqxdh_eqc.erl`), and benchmarks (`bench/ecu_bench_suites.erl`).
 
 ---
 

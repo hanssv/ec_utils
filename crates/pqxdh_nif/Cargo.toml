@@ -1,0 +1,18 @@
+[package]
+name = "ecu_pqxdh_nif"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "ecu_pqxdh_nif"
+crate-type = ["cdylib"]
+
+[dependencies]
+hkdf = "0.12"
+ml-kem = "0.2"
+rand = "0.8"
+rand_010 = { package = "rand", version = "0.10" }
+rustler = "0.39.0"
+sha2 = "0.10"
+x25519-dalek = { version = "2.0", features = ["static_secrets"] }
+xeddsa = "1.1.0"
