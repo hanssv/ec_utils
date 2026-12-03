@@ -38,7 +38,8 @@ list_suites() ->
     kzg,
     circom,
     plonk,
-    silent_payments
+    silent_payments,
+    pqxdh
   ].
 
 -spec get_benchmarks(atom() | string() | binary()) -> [ecu_bench_runner:bench_def()].
@@ -97,7 +98,8 @@ all_benchmarks() ->
     kzg_benchmarks(),
     circom_benchmarks(),
     plonk_benchmarks(),
-    silent_payments_benchmarks()
+    silent_payments_benchmarks(),
+    pqxdh_benchmarks()
   ]).
 
 %% ===================================================================
@@ -2390,6 +2392,131 @@ silent_payments_benchmarks() ->
                     run => fun() ->
                       ecu_silent_payments_nif:scan_outputs(
                         ScanSK, SpendPK, [], [InPK], [Op], [OutXOnly], <<"mainnet">>
+                      )
+                    end
+                  }
+                ];
+              false ->
+                []
+            end;
+          _ ->
+            []
+        end,
+      Base ++ NifBenches;
+    _ ->
+      []
+  end.
+
+%% ===================================================================
+%% PQXDH (Signal Post-Quantum Extended Diffie-Hellman)
+%% ===================================================================
+
+pqxdh_benchmarks() ->
+  case code:ensure_loaded(ecu_pqxdh) of
+    {module, ecu_pqxdh} ->
+      AliceIK = {_, AliceIKPriv} = ecu_ecdh:keypair_from_seed(x25519, <<1:256>>),
+      BobIK = {BobIKPub, BobIKPriv} = ecu_ecdh:keypair_from_seed(x25519, <<2:256>>),
+      BobSPK = {BobSPKPub, BobSPKPriv} = ecu_ecdh:keypair_from_seed(x25519, <<3:256>>),
+      BobOPK = {BobOPKPub, BobOPKPriv} = ecu_ecdh:keypair_from_seed(x25519, <<4:256>>),
+      {BobPQPK, BobPQSK} = ecu_ml_kem:keypair_from_seed(ml_kem_1024, <<5:256>>, <<6:256>>),
+      {ok, Bundle} = ecu_pqxdh:create_bundle(ml_kem_1024, BobIK, BobSPK, BobOPK, BobPQPK),
+      {ok, #{initial_message := InitMsg}} = ecu_pqxdh:initiate(AliceIK, Bundle),
+      BobKeys = #{
+        suite => ml_kem_1024,
+        ik => BobIK,
+        spk => BobSPK,
+        pqsk => BobPQSK,
+        opk => BobOPK
+      },
+      Msg = <<"PQXDH benchmark signed payload">>,
+      Sig = ecu_pqxdh:xeddsa_sign(BobIKPriv, Msg, <<7:512>>),
+      Base = [
+        #{
+          id => pqxdh_xeddsa_sign,
+          name => <<"PQXDH XEdDSA Sign (Pure Erlang)">>,
+          group => pqxdh,
+          run => fun() -> ecu_pqxdh:xeddsa_sign(BobIKPriv, Msg, <<7:512>>) end
+        },
+        #{
+          id => pqxdh_xeddsa_verify,
+          name => <<"PQXDH XEdDSA Verify (Pure Erlang)">>,
+          group => pqxdh,
+          run => fun() -> ecu_pqxdh:xeddsa_verify(BobIKPub, Msg, Sig) end
+        },
+        #{
+          id => pqxdh_initiate,
+          name => <<"PQXDH Initiate ML-KEM-1024 (Pure Erlang)">>,
+          group => pqxdh,
+          run => fun() -> ecu_pqxdh:initiate(AliceIK, Bundle) end
+        },
+        #{
+          id => pqxdh_respond,
+          name => <<"PQXDH Respond ML-KEM-1024 (Pure Erlang)">>,
+          group => pqxdh,
+          run => fun() -> ecu_pqxdh:respond(BobKeys, InitMsg) end
+        }
+      ],
+      NifBenches =
+        case code:ensure_loaded(ecu_pqxdh_nif) of
+          {module, ecu_pqxdh_nif} ->
+            case ecu_pqxdh_nif:is_available() of
+              true ->
+                Info = ecu_pqxdh:default_info(ml_kem_1024),
+                #{
+                  spk_sig := SPKSig,
+                  pqpk_sig := PQPKSig
+                } = Bundle,
+                #{
+                  alice_ik := AIKPub,
+                  alice_ek := AEKPub,
+                  ciphertext := CT
+                } = InitMsg,
+                [
+                  #{
+                    id => pqxdh_xeddsa_sign_nif,
+                    name => <<"PQXDH XEdDSA Sign (Rust NIF xeddsa)">>,
+                    group => pqxdh,
+                    run => fun() -> ecu_pqxdh_nif:xeddsa_sign(BobIKPriv, Msg) end
+                  },
+                  #{
+                    id => pqxdh_xeddsa_verify_nif,
+                    name => <<"PQXDH XEdDSA Verify (Rust NIF xeddsa)">>,
+                    group => pqxdh,
+                    run => fun() -> ecu_pqxdh_nif:xeddsa_verify(BobIKPub, Msg, Sig) end
+                  },
+                  #{
+                    id => pqxdh_initiate_nif,
+                    name => <<"PQXDH Initiate ML-KEM-1024 (Rust NIF)">>,
+                    group => pqxdh,
+                    run => fun() ->
+                      ecu_pqxdh_nif:pqxdh_initiate(
+                        <<"ml_kem_1024">>,
+                        AliceIKPriv,
+                        BobIKPub,
+                        BobSPKPub,
+                        SPKSig,
+                        BobPQPK,
+                        PQPKSig,
+                        BobOPKPub,
+                        Info
+                      )
+                    end
+                  },
+                  #{
+                    id => pqxdh_respond_nif,
+                    name => <<"PQXDH Respond ML-KEM-1024 (Rust NIF)">>,
+                    group => pqxdh,
+                    run => fun() ->
+                      ecu_pqxdh_nif:pqxdh_respond(
+                        <<"ml_kem_1024">>,
+                        BobIKPriv,
+                        BobSPKPriv,
+                        BobOPKPriv,
+                        BobPQSK,
+                        AIKPub,
+                        AEKPub,
+                        CT,
+                        Info
                       )
                     end
                   }

@@ -5,7 +5,7 @@ A pure Erlang cryptographic library implementing elliptic curve arithmetic
 (**Ed25519**, **Ed448**, **secp256k1**, **BN254 / alt_bn128**), digital signatures (ECDSA, EdDSA,
 BIP-340 Schnorr, **ML-DSA / FIPS 204**, **SLH-DSA / FIPS 205**), threshold signatures (FROST RFC 9591), multi-signatures
 (MuSig2 BIP-327), key exchange (X25519, X448), quantum-resistant key encapsulation
-(ML-KEM / FIPS 203), hybrid post-quantum key exchange (X25519 + ML-KEM-768),
+(ML-KEM / FIPS 203), hybrid post-quantum key exchange (X25519 + ML-KEM-768, **Signal PQXDH + XEdDSA**),
 pairing-friendly cryptography & zero-knowledge proof verification (**BLS12-381**, **BN254**, **Groth16**, **PLONK**, **BabyJubjub**, **Jubjub**, **Pedersen**, **KZG / EIP-4844**, **Circom / ZoKrates R1CS & WTNS**),
 Hash-to-Curve (RFC 9380), Verifiable Random Functions (VRF / RFC 9381),
 hierarchical deterministic wallets (BIP-32, SLIP-0010, AEX-10),
@@ -282,6 +282,30 @@ SpendPK = ecu_secp256k1:compress(ecu_secp256k1:scalar_mul_base(SpendSK)),
 {ok, [#{output := OutXOnly, tweak := Tweak}]} =
   ecu_silent_payments:scan_outputs(ScanSK, SpendPK, [0], [InPK], [Outpoint], [OutXOnly]),
 {ok, FullSpendSK} = ecu_silent_payments:derive_spend_key(SpendSK, Tweak).
+```
+
+### Signal PQXDH Post-Quantum Handshake & XEdDSA
+
+Pure-Erlang implementation of Signal's PQXDH asynchronous authenticated key agreement combining Curve25519 (X25519 + XEdDSA), ML-KEM (`ml_kem_1024` / `ml_kem_768`), and HKDF-SHA512:
+
+```erlang
+%% Bob generates identity, signed prekey, one-time prekey, and ML-KEM-1024 prekey
+BobIK = ecu_ecdh:keypair(x25519),
+BobSPK = ecu_ecdh:keypair(x25519),
+BobOPK = ecu_ecdh:keypair(x25519),
+{BobPQPK, BobPQSK} = ecu_ml_kem:keypair(ml_kem_1024),
+{ok, Bundle} = ecu_pqxdh:create_bundle(ml_kem_1024, BobIK, BobSPK, BobOPK, BobPQPK),
+
+%% Alice verifies Bob's XEdDSA prekey signatures and initiates handshake
+AliceIK = ecu_ecdh:keypair(x25519),
+{ok, #{shared_secret := AliceSK, initial_message := InitMsg, associated_data := AD}} =
+  ecu_pqxdh:initiate(AliceIK, Bundle),
+
+%% Bob completes the handshake and derives the identical 32-byte shared secret
+BobKeys = #{suite => ml_kem_1024, ik => BobIK, spk => BobSPK, pqsk => BobPQSK, opk => BobOPK},
+{ok, #{shared_secret := BobSK, associated_data := AD}} =
+  ecu_pqxdh:respond(BobKeys, InitMsg),
+true = (AliceSK =:= BobSK).
 ```
 
 ### Quantum-Resistant Key Encapsulation (ML-KEM / FIPS 203) & Hybrid Key Exchange
@@ -1013,6 +1037,10 @@ the library incorporates key algorithmic optimizations:
 | **silent payments decode address** | — | **41.4 µs** | — | 9.00 µs (`silentpayments` Rust NIF) | 4.60× |
 | **silent payments create outputs** | — | **1.15 ms** | — | 90.9 µs (`silentpayments` Rust NIF) | 12.6× |
 | **silent payments scan outputs** | — | **2.00 ms** | — | 152.5 µs (`silentpayments` Rust NIF) | 13.1× |
+| **pqxdh xeddsa sign** | — | **333 µs** | — | 32.7 µs (`xeddsa` Rust NIF) | 10.2× |
+| **pqxdh xeddsa verify** | — | **896 µs** | — | 48.2 µs (`xeddsa` Rust NIF) | 18.6× |
+| **pqxdh initiate (ML-KEM-1024)** | — | **7.11 ms** | — | 333 µs (Rust NIF) | 21.3× |
+| **pqxdh respond (ML-KEM-1024)** | — | **5.27 ms** | — | 230 µs (Rust NIF) | 22.9× |
 
 *Notes:*
 - *Pure Erlang point addition is faster than `enacl` because calling the NIF incurs marshalling and point decompression overhead.*
@@ -1028,6 +1056,7 @@ the library incorporates key algorithmic optimizations:
 - *PLONK universal zk-SNARK reference benchmarks use an optional Arkworks test NIF (`crates/plonk_nif`) buildable via `make plonk_reference`.*
 - *VRF (RFC 9381) reference benchmarks use an optional Rust test NIF (`crates/vrf_nif`) wrapping `vrf-rfc9381` and `vrf_fun`, buildable via `make vrf_reference`.*
 - *Silent Payments (BIP-352) reference benchmarks use an optional Rust test NIF (`crates/silent_payments_nif`) wrapping `silentpayments`, buildable via `make silent_payments_reference`.*
+- *PQXDH reference benchmarks use an optional Rust test NIF (`crates/pqxdh_nif`) wrapping `xeddsa`, `x25519-dalek`, `ml-kem`, and `hkdf`, buildable via `make pqxdh_reference`.*
 - *Pure Erlang SLH-DSA signing executes ~80,000 hash operations. SHA-2 parameter sets (`slh_dsa_sha2_128f` at 346 ms) are ~24× faster than SHAKE parameter sets (`slh_dsa_shake_128f` at 8.20 s) because Keccak-f[1600] operates on 64-bit uints that exceed BEAM's 60-bit `smallint` range and lack SIMD vectorization. In contrast, native OpenSSL uses multi-buffer SIMD (AVX2/AVX-512) to compute 4–8 Keccak states concurrently, reaching 27.2 ms.*
 - *All reference NIFs can be built together using `make reference_nifs`.*
 
@@ -1064,6 +1093,7 @@ See [ROADMAP.md](ROADMAP.md) for details on completed milestones and planned cry
 - **Pairing-Friendly Cryptography, zk-SNARKs & Poseidon (BLS12-381 & BN254)**: BLS signatures, BN254 / BLS12-381 curve arithmetic & optimal Ate pairings, Groth16 proof verification, and Poseidon algebraic hashing `[Completed]`.
 - **In-Circuit Curves & Circuit Tooling**: BabyJubjub, Jubjub, Montgomery ladders, Pedersen hash/commitments, RedJubjub (ZIP 215/216), KZG commitments (EIP-4844), Circom 2 / ZoKrates R1CS & WTNS, and PLONK verification `[Completed]`.
 - **Silent Payments (BIP-352)**: Pure-Erlang stealth addresses (`sp1...` / `tsp1...` / `sprt1...`), labeled spend keys, sender output derivation, and receiver scanning `[Completed]`.
+- **Post-Quantum Hybrid Handshake (PQXDH)**: Signal PQXDH asynchronous authenticated key agreement with XEdDSA, X25519, ML-KEM-1024 / ML-KEM-768, and HKDF-SHA512 `[Completed]`.
 
 Security Considerations & Limitations
 -------------------------------------
