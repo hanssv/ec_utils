@@ -39,7 +39,8 @@ list_suites() ->
     circom,
     plonk,
     silent_payments,
-    pqxdh
+    pqxdh,
+    adaptor
   ].
 
 -spec get_benchmarks(atom() | string() | binary()) -> [ecu_bench_runner:bench_def()].
@@ -99,7 +100,8 @@ all_benchmarks() ->
     circom_benchmarks(),
     plonk_benchmarks(),
     silent_payments_benchmarks(),
-    pqxdh_benchmarks()
+    pqxdh_benchmarks(),
+    adaptor_benchmarks()
   ]).
 
 %% ===================================================================
@@ -2519,6 +2521,92 @@ pqxdh_benchmarks() ->
                         Info
                       )
                     end
+                  }
+                ];
+              false ->
+                []
+            end;
+          _ ->
+            []
+        end,
+      Base ++ NifBenches;
+    _ ->
+      []
+  end.
+
+%% ===================================================================
+%% Schnorr Adaptor Signatures (BIP-340 Scriptless Scripts)
+%% ===================================================================
+
+adaptor_benchmarks() ->
+  case code:ensure_loaded(ecu_adaptor) of
+    {module, ecu_adaptor} ->
+      SK = <<16#1111111111111111111111111111111111111111111111111111111111111111:256>>,
+      YSec = <<16#2222222222222222222222222222222222222222222222222222222222222222:256>>,
+      Aux = <<16#3333333333333333333333333333333333333333333333333333333333333333:256>>,
+      #{public := PKXOnly} = ecu_schnorr:sign_keypair_from_secret(SK),
+      {ok, EncPK} = ecu_adaptor:encryption_key(YSec),
+      Msg = <<"BIP-340 adaptor signature benchmark payload">>,
+      {ok, PreSig} = ecu_adaptor:pre_sign(SK, EncPK, Msg, Aux),
+      {ok, Sig} = ecu_adaptor:adapt(YSec, PreSig),
+      Base = [
+        #{
+          id => adaptor_pre_sign,
+          name => <<"Adaptor Pre-Sign (Pure Erlang)">>,
+          group => adaptor,
+          run => fun() -> ecu_adaptor:pre_sign(SK, EncPK, Msg, Aux) end
+        },
+        #{
+          id => adaptor_pre_verify,
+          name => <<"Adaptor Pre-Verify (Pure Erlang)">>,
+          group => adaptor,
+          run => fun() -> ecu_adaptor:pre_verify(PKXOnly, EncPK, Msg, PreSig) end
+        },
+        #{
+          id => adaptor_adapt,
+          name => <<"Adaptor Complete/Adapt (Pure Erlang)">>,
+          group => adaptor,
+          run => fun() -> ecu_adaptor:adapt(YSec, PreSig) end
+        },
+        #{
+          id => adaptor_extract,
+          name => <<"Adaptor Extract Witness (Pure Erlang)">>,
+          group => adaptor,
+          run => fun() -> ecu_adaptor:extract(EncPK, PreSig, Sig) end
+        }
+      ],
+      NifBenches =
+        case code:ensure_loaded(ecu_adaptor_nif) of
+          {module, ecu_adaptor_nif} ->
+            case ecu_adaptor_nif:is_available() of
+              true ->
+                #{r := R, s_hat := SHat, needs_negation := Neg} = PreSig,
+                [
+                  #{
+                    id => adaptor_pre_sign_nif,
+                    name => <<"Adaptor Pre-Sign (Rust NIF schnorr_fun)">>,
+                    group => adaptor,
+                    run => fun() -> ecu_adaptor_nif:pre_sign(SK, EncPK, Msg) end
+                  },
+                  #{
+                    id => adaptor_pre_verify_nif,
+                    name => <<"Adaptor Pre-Verify (Rust NIF schnorr_fun)">>,
+                    group => adaptor,
+                    run => fun() ->
+                      ecu_adaptor_nif:pre_verify(PKXOnly, EncPK, Msg, R, SHat, Neg)
+                    end
+                  },
+                  #{
+                    id => adaptor_adapt_nif,
+                    name => <<"Adaptor Complete/Adapt (Rust NIF schnorr_fun)">>,
+                    group => adaptor,
+                    run => fun() -> ecu_adaptor_nif:adapt(YSec, R, SHat, Neg) end
+                  },
+                  #{
+                    id => adaptor_extract_nif,
+                    name => <<"Adaptor Extract Witness (Rust NIF schnorr_fun)">>,
+                    group => adaptor,
+                    run => fun() -> ecu_adaptor_nif:extract(EncPK, R, SHat, Neg, Sig) end
                   }
                 ];
               false ->

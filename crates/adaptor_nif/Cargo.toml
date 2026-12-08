@@ -1,0 +1,13 @@
+[package]
+name = "ecu_adaptor_nif"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "ecu_adaptor_nif"
+crate-type = ["cdylib"]
+
+[dependencies]
+rustler = "0.39.0"
+schnorr_fun = "0.13.0"
+sha2 = "0.10"

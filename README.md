@@ -3,7 +3,7 @@ ec_utils
 
 A pure Erlang cryptographic library implementing elliptic curve arithmetic
 (**Ed25519**, **Ed448**, **secp256k1**, **BN254 / alt_bn128**), digital signatures (ECDSA, EdDSA,
-BIP-340 Schnorr, **ML-DSA / FIPS 204**, **SLH-DSA / FIPS 205**), threshold signatures (FROST RFC 9591), multi-signatures
+BIP-340 Schnorr (**+ Adaptor Signatures**), **ML-DSA / FIPS 204**, **SLH-DSA / FIPS 205**), threshold signatures (FROST RFC 9591), multi-signatures
 (MuSig2 BIP-327), key exchange (X25519, X448), quantum-resistant key encapsulation
 (ML-KEM / FIPS 203), hybrid post-quantum key exchange (X25519 + ML-KEM-768, **Signal PQXDH + XEdDSA**),
 pairing-friendly cryptography & zero-knowledge proof verification (**BLS12-381**, **BN254**, **Groth16**, **PLONK**, **BabyJubjub**, **Jubjub**, **Pedersen**, **KZG / EIP-4844**, **Circom / ZoKrates R1CS & WTNS**),
@@ -97,6 +97,24 @@ Msg = <<"Bitcoin Taproot transaction">>,
 %% Sign and verify 64-byte signature
 Signature = ecu_schnorr:sign(SecretKey, Msg),
 true = ecu_schnorr:verify(Signature, Msg, PublicKey).
+```
+
+### BIP-340 Schnorr Adaptor Signatures (Scriptless Scripts)
+
+```erlang
+%% Derive encryption point Y = y * G from witness scalar y
+{ok, EncPK} = ecu_adaptor:encryption_key(WitnessY),
+
+%% Alice creates and verifies an encrypted pre-signature
+{ok, PreSig} = ecu_adaptor:pre_sign(SecretKey, EncPK, Msg),
+true = ecu_adaptor:pre_verify(PublicKey, EncPK, Msg, PreSig),
+
+%% Bob completes it with WitnessY into a valid BIP-340 signature
+{ok, Sig} = ecu_adaptor:adapt(WitnessY, PreSig),
+true = ecu_schnorr:verify(Sig, Msg, PublicKey),
+
+%% Alice extracts WitnessY upon seeing the completed signature
+{ok, WitnessY} = ecu_adaptor:extract(EncPK, PreSig, Sig).
 ```
 
 ### FROST Threshold Signatures (RFC 9591 & BIP-340)
@@ -1041,6 +1059,10 @@ the library incorporates key algorithmic optimizations:
 | **pqxdh xeddsa verify** | — | **896 µs** | — | 48.2 µs (`xeddsa` Rust NIF) | 18.6× |
 | **pqxdh initiate (ML-KEM-1024)** | — | **7.11 ms** | — | 333 µs (Rust NIF) | 21.3× |
 | **pqxdh respond (ML-KEM-1024)** | — | **5.27 ms** | — | 230 µs (Rust NIF) | 22.9× |
+| **adaptor pre_sign (BIP-340)** | — | **371 µs** | — | 98.0 µs (`schnorr_fun` Rust NIF) | 3.79× |
+| **adaptor pre_verify (BIP-340)** | — | **1.04 ms** | — | 98.2 µs (`schnorr_fun` Rust NIF) | 10.6× |
+| **adaptor adapt (BIP-340)** | — | **14.4 µs** | — | 10.6 µs (`schnorr_fun` Rust NIF) | 1.36× |
+| **adaptor extract (BIP-340)** | — | **185 µs** | — | 67.9 µs (`schnorr_fun` Rust NIF) | 2.72× |
 
 *Notes:*
 - *Pure Erlang point addition is faster than `enacl` because calling the NIF incurs marshalling and point decompression overhead.*
@@ -1057,6 +1079,7 @@ the library incorporates key algorithmic optimizations:
 - *VRF (RFC 9381) reference benchmarks use an optional Rust test NIF (`crates/vrf_nif`) wrapping `vrf-rfc9381` and `vrf_fun`, buildable via `make vrf_reference`.*
 - *Silent Payments (BIP-352) reference benchmarks use an optional Rust test NIF (`crates/silent_payments_nif`) wrapping `silentpayments`, buildable via `make silent_payments_reference`.*
 - *PQXDH reference benchmarks use an optional Rust test NIF (`crates/pqxdh_nif`) wrapping `xeddsa`, `x25519-dalek`, `ml-kem`, and `hkdf`, buildable via `make pqxdh_reference`.*
+- *Schnorr Adaptor Signature reference benchmarks use an optional Rust test NIF (`crates/adaptor_nif`) wrapping `schnorr_fun`, buildable via `make adaptor_reference`.*
 - *Pure Erlang SLH-DSA signing executes ~80,000 hash operations. SHA-2 parameter sets (`slh_dsa_sha2_128f` at 346 ms) are ~24× faster than SHAKE parameter sets (`slh_dsa_shake_128f` at 8.20 s) because Keccak-f[1600] operates on 64-bit uints that exceed BEAM's 60-bit `smallint` range and lack SIMD vectorization. In contrast, native OpenSSL uses multi-buffer SIMD (AVX2/AVX-512) to compute 4–8 Keccak states concurrently, reaching 27.2 ms.*
 - *All reference NIFs can be built together using `make reference_nifs`.*
 
@@ -1094,6 +1117,7 @@ See [ROADMAP.md](ROADMAP.md) for details on completed milestones and planned cry
 - **In-Circuit Curves & Circuit Tooling**: BabyJubjub, Jubjub, Montgomery ladders, Pedersen hash/commitments, RedJubjub (ZIP 215/216), KZG commitments (EIP-4844), Circom 2 / ZoKrates R1CS & WTNS, and PLONK verification `[Completed]`.
 - **Silent Payments (BIP-352)**: Pure-Erlang stealth addresses (`sp1...` / `tsp1...` / `sprt1...`), labeled spend keys, sender output derivation, and receiver scanning `[Completed]`.
 - **Post-Quantum Hybrid Handshake (PQXDH)**: Signal PQXDH asynchronous authenticated key agreement with XEdDSA, X25519, ML-KEM-1024 / ML-KEM-768, and HKDF-SHA512 `[Completed]`.
+- **Schnorr Adaptor Signatures**: BIP-340 Scriptless Scripts (`pre_sign`, `pre_verify`, `adapt`, `extract`) `[Completed]`.
 
 Security Considerations & Limitations
 -------------------------------------

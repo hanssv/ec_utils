@@ -350,13 +350,58 @@ This document outlines planned enhancements, cryptographic extensions, and archi
 
 ---
 
-## 23. Schnorr Adaptor Signatures (Scriptless Scripts)
+## 23. Schnorr Adaptor Signatures (Scriptless Scripts) `[Completed]`
 
 - **Standard**: Scriptless Scripts / BIP-340 Schnorr Adaptor Signatures.
 - **Goal**: Enable conditional atomic transactions and cross-chain swaps without on-chain smart contract complexity.
+- **Features `[Completed]`**:
+  - `ecu_adaptor`: Pure-Erlang BIP-340 Schnorr adaptor signatures:
+    - Encryption key derivation (`encryption_key/1`) and 65-byte pre-signature serialization (`encode_pre_sig/1`, `decode_pre_sig/1`).
+    - Pre-signature generation with point encryption $Y = y \cdot G$ (`pre_sign/3,4`).
+    - Adaptor verification without knowledge of witness secret $y$ (`pre_verify/4`).
+    - Adaptor completion into valid 64-byte BIP-340 signature (`adapt/2`) and witness extraction upon broadcast (`extract/3`).
+  - Rust reference test oracle (`crates/adaptor_nif` & `test/ecu_adaptor_nif.erl`) wrapping `schnorr_fun` for differential fuzzing and benchmarking.
+  - Comprehensive EUnit tests (`adaptor_tests.erl`), QuickCheck properties (`adaptor_eqc.erl`), and benchmarks (`bench/ecu_bench_suites.erl`).
+
+---
+
+## 24. Ristretto255 & VOPRF / OPAQUE (RFC 9496 / RFC 9497)
+
+- **Standard**: [RFC 9496](https://datatracker.ietf.org/doc/html/rfc9496) (ristretto255), [RFC 9497](https://datatracker.ietf.org/doc/html/rfc9497) (OPRF/VOPRF), & [OPAQUE](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-opaque) (Asymmetric PAKE).
+- **Goal**: Provide a prime-order, cofactor-free Curve25519 group abstraction and modern oblivious PRF / password-authenticated key exchange primitives.
 - **Features**:
-  - Pre-signature generation with point encryption $Y = y \cdot G$.
-  - Adaptor verification without knowledge of witness secret $y$.
-  - Adaptor completion into valid BIP-340 signature and witness extraction upon broadcast.
+  - Canonical ristretto255 group encoding, decoding, and Elligator-style hash-to-group.
+  - Verifiable Oblivious Pseudorandom Functions (OPRF / VOPRF) for privacy-preserving tokens.
+  - OPAQUE asymmetric PAKE registration and login handshake without exposing plaintext passwords to the server.
+
+---
+
+## 25. Bulletproofs Range Proofs (Transparent ZK)
+
+- **Standard**: [Bünz et al. (2018)](https://eprint.iacr.org/2017/1066) Bulletproofs & Inner-Product Arguments (IPA).
+- **Goal**: Enable compact, logarithmic-size zero-knowledge range proofs without a trusted setup.
+- **Features**:
+  - Pedersen vector commitments and Inner-Product Argument (IPA) folding over `secp256k1` (or `ristretto255`).
+  - Single and aggregated 64-bit range proofs ($v \in [0, 2^{64})$) with Fiat-Shamir transcripts and fast multi-scalar verification.
+
+---
+
+## 26. FRI / STARK Core Primitives (BabyBear $p = 2^{31} - 2^{27} + 1$)
+
+- **Standard**: BabyBear prime field & Fast Reed-Solomon Interactive Oracle Proofs of Proximity (FRI).
+- **Goal**: Leverage BEAM 60-bit `smallint`s for fast, transparent, post-quantum STARK polynomial commitment primitives.
+- **Features**:
+  - BabyBear ($\mathbb{F}_p$ and $\mathbb{F}_{p^4}$ extension) field arithmetic fitting natively in BEAM `smallint`s without bignum allocation.
+  - Radix-2 NTT/iNTT, Merkle tree vector commitments, and FRI folding/query verification.
+
+---
+
+## 27. Noise Protocol & Post-Quantum Hybrid Noise (`enoise` Integration)
+
+- **Standard**: [Noise Protocol Framework](https://noiseprotocol.org/noise.html) (`Noise_XX`, `Noise_IK`) & PQNoise extensions.
+- **Goal**: Provide pure-Erlang cryptographic handshake patterns and explore joint integration with [`aeternity/enoise`](https://github.com/aeternity/enoise) (e.g., `ec_utils` crypto backend / post-quantum hybrid X25519 + ML-KEM handshake patterns).
+- **Features**:
+  - Stateful Noise `CipherState` / `SymmetricState` / `HandshakeState` (`X25519`, `X448`, `HKDF`, `BLAKE2b`/`SHA-256`).
+  - Optional post-quantum hybrid KEM handshake patterns using `ecu_ml_kem` alongside `enoise` transport framing.
 
 
