@@ -1,0 +1,13 @@
+[package]
+name = "ecu_ristretto255_nif"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "ecu_ristretto255_nif"
+crate-type = ["cdylib"]
+
+[dependencies]
+curve25519-dalek = { version = "4.1", features = ["digest"] }
+rustler = "0.39.0"
+sha2 = "0.10"

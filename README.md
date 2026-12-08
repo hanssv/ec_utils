@@ -2,7 +2,7 @@ ec_utils
 ========
 
 A pure Erlang cryptographic library implementing elliptic curve arithmetic
-(**Ed25519**, **Ed448**, **secp256k1**, **BN254 / alt_bn128**), digital signatures (ECDSA, EdDSA,
+(**Ed25519**, **Ed448**, **Ristretto255**, **secp256k1**, **BN254 / alt_bn128**), digital signatures (ECDSA, EdDSA,
 BIP-340 Schnorr (**+ Adaptor Signatures**), **ML-DSA / FIPS 204**, **SLH-DSA / FIPS 205**), threshold signatures (FROST RFC 9591), multi-signatures
 (MuSig2 BIP-327), key exchange (X25519, X448), quantum-resistant key encapsulation
 (ML-KEM / FIPS 203), hybrid post-quantum key exchange (X25519 + ML-KEM-768, **Signal PQXDH + XEdDSA**),
@@ -65,6 +65,18 @@ Items = [
     {Sig3, Msg3, PK3}
 ],
 true = ecu_eddsa:sign_verify_batch(Items).
+```
+
+### Ristretto255 (RFC 9496 Prime-Order Group)
+
+```erlang
+%% Hash arbitrary bytes or 64 uniform bytes into ristretto255, and encode/decode canonically
+P = ecu_ristretto255:hash_from_bytes(<<"ristretto255-domain-input">>),
+Q = ecu_ristretto255:scalar_mul_base(<<42:256/little>>),
+Sum = ecu_ristretto255:add(P, Q),
+Encoded = ecu_ristretto255:encode(Sum),
+{ok, Decoded} = ecu_ristretto255:decode(Encoded),
+true = ecu_ristretto255:eq(Sum, Decoded).
 ```
 
 ### Ed448 (RFC 8032 & SHAKE256)
@@ -1063,6 +1075,12 @@ the library incorporates key algorithmic optimizations:
 | **adaptor pre_verify (BIP-340)** | — | **1.04 ms** | — | 98.2 µs (`schnorr_fun` Rust NIF) | 10.6× |
 | **adaptor adapt (BIP-340)** | — | **14.4 µs** | — | 10.6 µs (`schnorr_fun` Rust NIF) | 1.36× |
 | **adaptor extract (BIP-340)** | — | **185 µs** | — | 67.9 µs (`schnorr_fun` Rust NIF) | 2.72× |
+| **ristretto255 encode** | — | **16.5 µs** | — | — | — |
+| **ristretto255 decode** | — | **15.8 µs** | — | 3.85 µs (`curve25519-dalek` Rust NIF) | 4.10× |
+| **ristretto255 from_uniform_bytes** | — | **34.0 µs** | — | 11.4 µs (`curve25519-dalek` Rust NIF) | 2.98× |
+| **ristretto255 add** | — | **2.04 µs** | — | 11.7 µs (`curve25519-dalek` Rust NIF)* | **5.72× faster** |
+| **ristretto255 scalar_mul** | — | **633 µs** | — | 38.6 µs (`curve25519-dalek` Rust NIF) | 16.4× |
+| **ristretto255 scalar_mul_base** | — | **127 µs** | — | 12.9 µs (`curve25519-dalek` Rust NIF) | 9.83× |
 
 *Notes:*
 - *Pure Erlang point addition is faster than `enacl` because calling the NIF incurs marshalling and point decompression overhead.*
@@ -1080,6 +1098,7 @@ the library incorporates key algorithmic optimizations:
 - *Silent Payments (BIP-352) reference benchmarks use an optional Rust test NIF (`crates/silent_payments_nif`) wrapping `silentpayments`, buildable via `make silent_payments_reference`.*
 - *PQXDH reference benchmarks use an optional Rust test NIF (`crates/pqxdh_nif`) wrapping `xeddsa`, `x25519-dalek`, `ml-kem`, and `hkdf`, buildable via `make pqxdh_reference`.*
 - *Schnorr Adaptor Signature reference benchmarks use an optional Rust test NIF (`crates/adaptor_nif`) wrapping `schnorr_fun`, buildable via `make adaptor_reference`.*
+- *Ristretto255 reference benchmarks use an optional Rust test NIF (`crates/ristretto255_nif`) wrapping `curve25519-dalek`, buildable via `make ristretto255_reference`.*
 - *Pure Erlang SLH-DSA signing executes ~80,000 hash operations. SHA-2 parameter sets (`slh_dsa_sha2_128f` at 346 ms) are ~24× faster than SHAKE parameter sets (`slh_dsa_shake_128f` at 8.20 s) because Keccak-f[1600] operates on 64-bit uints that exceed BEAM's 60-bit `smallint` range and lack SIMD vectorization. In contrast, native OpenSSL uses multi-buffer SIMD (AVX2/AVX-512) to compute 4–8 Keccak states concurrently, reaching 27.2 ms.*
 - *All reference NIFs can be built together using `make reference_nifs`.*
 
@@ -1118,6 +1137,7 @@ See [ROADMAP.md](ROADMAP.md) for details on completed milestones and planned cry
 - **Silent Payments (BIP-352)**: Pure-Erlang stealth addresses (`sp1...` / `tsp1...` / `sprt1...`), labeled spend keys, sender output derivation, and receiver scanning `[Completed]`.
 - **Post-Quantum Hybrid Handshake (PQXDH)**: Signal PQXDH asynchronous authenticated key agreement with XEdDSA, X25519, ML-KEM-1024 / ML-KEM-768, and HKDF-SHA512 `[Completed]`.
 - **Schnorr Adaptor Signatures**: BIP-340 Scriptless Scripts (`pre_sign`, `pre_verify`, `adapt`, `extract`) `[Completed]`.
+- **Ristretto255 (RFC 9496)**: Prime-order Curve25519 group (`encode`, `decode`, `from_uniform_bytes`, `hash_from_bytes`, group arithmetic) `[Completed]`.
 
 Security Considerations & Limitations
 -------------------------------------

@@ -199,9 +199,20 @@ adaptor_reference:
 		cp crates/adaptor_nif/target/release/ecu_adaptor_nif.dll priv/ecu_adaptor_nif.dll; \
 	fi
 
-reference_nifs: rustcrypto_reference frost_reference musig2_reference fn_dsa_reference bls12_381_reference poseidon_reference bn254_reference vrf_reference babyjubjub_reference circom_reference plonk_reference jubjub_reference silent_payments_reference pqxdh_reference adaptor_reference
+ristretto255_reference:
+	mkdir -p priv
+	cd crates/ristretto255_nif && cargo build --release
+	@if [ -f crates/ristretto255_nif/target/release/libecu_ristretto255_nif.dylib ]; then \
+		cp crates/ristretto255_nif/target/release/libecu_ristretto255_nif.dylib priv/ecu_ristretto255_nif.so; \
+	elif [ -f crates/ristretto255_nif/target/release/libecu_ristretto255_nif.so ]; then \
+		cp crates/ristretto255_nif/target/release/libecu_ristretto255_nif.so priv/ecu_ristretto255_nif.so; \
+	elif [ -f crates/ristretto255_nif/target/release/ecu_ristretto255_nif.dll ]; then \
+		cp crates/ristretto255_nif/target/release/ecu_ristretto255_nif.dll priv/ecu_ristretto255_nif.dll; \
+	fi
+
+reference_nifs: rustcrypto_reference frost_reference musig2_reference fn_dsa_reference bls12_381_reference poseidon_reference bn254_reference vrf_reference babyjubjub_reference circom_reference plonk_reference jubjub_reference silent_payments_reference pqxdh_reference adaptor_reference ristretto255_reference
 
 clean:
 	rebar3 clean
-	rm -rf priv/ecu_rustcrypto_nif.* priv/ecu_schnorr_nif.* priv/ecu_frost_nif.* priv/ecu_musig2_nif.* priv/ecu_fn_dsa_nif.* priv/ecu_bls12_381_nif.* priv/ecu_poseidon_nif.* priv/ecu_bn254_nif.* priv/ecu_vrf_nif.* priv/ecu_babyjubjub_nif.* priv/ecu_circom_nif.* priv/ecu_plonk_nif.* priv/ecu_jubjub_nif.* priv/ecu_silent_payments_nif.* priv/ecu_pqxdh_nif.* priv/ecu_adaptor_nif.* crates/rustcrypto_nif/target crates/frost_nif/target crates/musig2_nif/target crates/fn_dsa_nif/target crates/bls12_381_nif/target crates/poseidon_nif/target crates/bn254_nif/target crates/vrf_nif/target crates/babyjubjub_nif/target crates/circom_nif/target crates/plonk_nif/target crates/jubjub_nif/target crates/silent_payments_nif/target crates/pqxdh_nif/target crates/adaptor_nif/target
+	rm -rf priv/ecu_rustcrypto_nif.* priv/ecu_schnorr_nif.* priv/ecu_frost_nif.* priv/ecu_musig2_nif.* priv/ecu_fn_dsa_nif.* priv/ecu_bls12_381_nif.* priv/ecu_poseidon_nif.* priv/ecu_bn254_nif.* priv/ecu_vrf_nif.* priv/ecu_babyjubjub_nif.* priv/ecu_circom_nif.* priv/ecu_plonk_nif.* priv/ecu_jubjub_nif.* priv/ecu_silent_payments_nif.* priv/ecu_pqxdh_nif.* priv/ecu_adaptor_nif.* priv/ecu_ristretto255_nif.* crates/rustcrypto_nif/target crates/frost_nif/target crates/musig2_nif/target crates/fn_dsa_nif/target crates/bls12_381_nif/target crates/poseidon_nif/target crates/bn254_nif/target crates/vrf_nif/target crates/babyjubjub_nif/target crates/circom_nif/target crates/plonk_nif/target crates/jubjub_nif/target crates/silent_payments_nif/target crates/pqxdh_nif/target crates/adaptor_nif/target crates/ristretto255_nif/target
 
