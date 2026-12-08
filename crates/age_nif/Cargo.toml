@@ -1,0 +1,12 @@
+[package]
+name = "ecu_age_nif"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "ecu_age_nif"
+crate-type = ["cdylib"]
+
+[dependencies]
+age = "0.13.0"
+rustler = "0.39.0"

@@ -41,7 +41,9 @@ list_suites() ->
     silent_payments,
     pqxdh,
     adaptor,
-    ristretto255
+    ristretto255,
+    age,
+    chacha20_poly1305
   ].
 
 -spec get_benchmarks(atom() | string() | binary()) -> [ecu_bench_runner:bench_def()].
@@ -103,7 +105,9 @@ all_benchmarks() ->
     silent_payments_benchmarks(),
     pqxdh_benchmarks(),
     adaptor_benchmarks(),
-    ristretto255_benchmarks()
+    ristretto255_benchmarks(),
+    age_benchmarks(),
+    chacha20_poly1305_benchmarks()
   ]).
 
 %% ===================================================================
@@ -2722,6 +2726,164 @@ ristretto255_benchmarks() ->
             []
         end,
       Base ++ NifBenches;
+    _ ->
+      []
+  end.
+
+%% ===================================================================
+%% age v1 File Encryption (age-encryption.org/v1)
+%% ===================================================================
+
+age_benchmarks() ->
+  case code:ensure_loaded(ecu_age) of
+    {module, ecu_age} ->
+      {ok, {Rec, Id}} = ecu_age:keypair_from_secret(
+        <<16#1111111111111111111111111111111111111111111111111111111111111111:256>>
+      ),
+      Payload1K = binary:copy(<<16#42>>, 1024),
+      Payload100K = binary:copy(<<16#42>>, 102400),
+      {ok, CT1K} = ecu_age:encrypt([Rec], Payload1K),
+      {ok, CT100K} = ecu_age:encrypt([Rec], Payload100K),
+      Base = [
+        #{
+          id => age_encrypt_1k,
+          name => <<"age v1 Encrypt 1 KiB (Pure Erlang)">>,
+          group => age,
+          run => fun() -> ecu_age:encrypt([Rec], Payload1K) end
+        },
+        #{
+          id => age_decrypt_1k,
+          name => <<"age v1 Decrypt 1 KiB (Pure Erlang)">>,
+          group => age,
+          run => fun() -> ecu_age:decrypt([Id], CT1K) end
+        },
+        #{
+          id => age_encrypt_100k,
+          name => <<"age v1 Encrypt 100 KiB (Pure Erlang)">>,
+          group => age,
+          run => fun() -> ecu_age:encrypt([Rec], Payload100K) end
+        },
+        #{
+          id => age_decrypt_100k,
+          name => <<"age v1 Decrypt 100 KiB (Pure Erlang)">>,
+          group => age,
+          run => fun() -> ecu_age:decrypt([Id], CT100K) end
+        }
+      ],
+      NifBenches =
+        case code:ensure_loaded(ecu_age_nif) of
+          {module, ecu_age_nif} ->
+            case ecu_age_nif:is_available() of
+              true ->
+                [
+                  #{
+                    id => age_encrypt_1k_nif,
+                    name => <<"age v1 Encrypt 1 KiB (Rust NIF age)">>,
+                    group => age,
+                    run => fun() -> ecu_age_nif:encrypt([Rec], Payload1K) end
+                  },
+                  #{
+                    id => age_decrypt_1k_nif,
+                    name => <<"age v1 Decrypt 1 KiB (Rust NIF age)">>,
+                    group => age,
+                    run => fun() -> ecu_age_nif:decrypt([Id], CT1K) end
+                  },
+                  #{
+                    id => age_encrypt_100k_nif,
+                    name => <<"age v1 Encrypt 100 KiB (Rust NIF age)">>,
+                    group => age,
+                    run => fun() -> ecu_age_nif:encrypt([Rec], Payload100K) end
+                  },
+                  #{
+                    id => age_decrypt_100k_nif,
+                    name => <<"age v1 Decrypt 100 KiB (Rust NIF age)">>,
+                    group => age,
+                    run => fun() -> ecu_age_nif:decrypt([Id], CT100K) end
+                  }
+                ];
+              false ->
+                []
+            end;
+          _ ->
+            []
+        end,
+      Base ++ NifBenches;
+    _ ->
+      []
+  end.
+
+%% ===================================================================
+%% ChaCha20-Poly1305 (RFC 8439)
+%% ===================================================================
+
+chacha20_poly1305_benchmarks() ->
+  case code:ensure_loaded(ecu_chacha20_poly1305) of
+    {module, ecu_chacha20_poly1305} ->
+      Key = <<16#808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f:256>>,
+      Nonce = <<16#070000004041424344454647:96>>,
+      AAD = <<16#50515253c0c1c2c3c4c5c6c7:96>>,
+      PT1K = binary:copy(<<16#42>>, 1024),
+      PT64K = binary:copy(<<16#42>>, 65536),
+      {CT1K, Tag1K} = ecu_chacha20_poly1305:encrypt(Key, Nonce, PT1K, AAD),
+      {CT64K, Tag64K} = ecu_chacha20_poly1305:encrypt(Key, Nonce, PT64K, AAD),
+      [
+        #{
+          id => chacha20_poly1305_encrypt_1k,
+          name => <<"ChaCha20-Poly1305 Encrypt 1 KiB (Pure Erlang)">>,
+          group => chacha20_poly1305,
+          run => fun() -> ecu_chacha20_poly1305:encrypt(Key, Nonce, PT1K, AAD) end
+        },
+        #{
+          id => chacha20_poly1305_decrypt_1k,
+          name => <<"ChaCha20-Poly1305 Decrypt 1 KiB (Pure Erlang)">>,
+          group => chacha20_poly1305,
+          run => fun() -> ecu_chacha20_poly1305:decrypt(Key, Nonce, CT1K, AAD, Tag1K) end
+        },
+        #{
+          id => chacha20_poly1305_encrypt_64k,
+          name => <<"ChaCha20-Poly1305 Encrypt 64 KiB (Pure Erlang)">>,
+          group => chacha20_poly1305,
+          run => fun() -> ecu_chacha20_poly1305:encrypt(Key, Nonce, PT64K, AAD) end
+        },
+        #{
+          id => chacha20_poly1305_decrypt_64k,
+          name => <<"ChaCha20-Poly1305 Decrypt 64 KiB (Pure Erlang)">>,
+          group => chacha20_poly1305,
+          run => fun() -> ecu_chacha20_poly1305:decrypt(Key, Nonce, CT64K, AAD, Tag64K) end
+        },
+        #{
+          id => chacha20_poly1305_encrypt_1k_otp,
+          name => <<"ChaCha20-Poly1305 Encrypt 1 KiB (OTP crypto)">>,
+          group => chacha20_poly1305,
+          run => fun() ->
+            crypto:crypto_one_time_aead(chacha20_poly1305, Key, Nonce, PT1K, AAD, true)
+          end
+        },
+        #{
+          id => chacha20_poly1305_decrypt_1k_otp,
+          name => <<"ChaCha20-Poly1305 Decrypt 1 KiB (OTP crypto)">>,
+          group => chacha20_poly1305,
+          run => fun() ->
+            crypto:crypto_one_time_aead(chacha20_poly1305, Key, Nonce, CT1K, AAD, Tag1K, false)
+          end
+        },
+        #{
+          id => chacha20_poly1305_encrypt_64k_otp,
+          name => <<"ChaCha20-Poly1305 Encrypt 64 KiB (OTP crypto)">>,
+          group => chacha20_poly1305,
+          run => fun() ->
+            crypto:crypto_one_time_aead(chacha20_poly1305, Key, Nonce, PT64K, AAD, true)
+          end
+        },
+        #{
+          id => chacha20_poly1305_decrypt_64k_otp,
+          name => <<"ChaCha20-Poly1305 Decrypt 64 KiB (OTP crypto)">>,
+          group => chacha20_poly1305,
+          run => fun() ->
+            crypto:crypto_one_time_aead(chacha20_poly1305, Key, Nonce, CT64K, AAD, Tag64K, false)
+          end
+        }
+      ];
     _ ->
       []
   end.

@@ -1,0 +1,124 @@
+%%%-------------------------------------------------------------------
+%%% @doc
+%%% EUnit tests for RFC 8439 ChaCha20-Poly1305 (`ecu_chacha20_poly1305`)
+%%% and `age' v1 encryption (`ecu_age`).
+%%% @end
+%%%-------------------------------------------------------------------
+-module(age_tests).
+
+-include_lib("eunit/include/eunit.hrl").
+
+%% ===================================================================
+%% RFC 8439 §2.8.2 ChaCha20-Poly1305 Test Vector
+%% ===================================================================
+
+rfc8439_aead_vector_test() ->
+  Key = binary:decode_hex(<<"808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f">>),
+  Nonce = binary:decode_hex(<<"070000004041424344454647">>),
+  AAD = binary:decode_hex(<<"50515253c0c1c2c3c4c5c6c7">>),
+  PT =
+    <<"Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.">>,
+  ExpectedCT = binary:decode_hex(
+    <<
+      "d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d6"
+      "3dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b36"
+      "92ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc"
+      "3ff4def08e4b7a9de576d26586cec64b6116"
+    >>
+  ),
+  ExpectedTag = binary:decode_hex(<<"1ae10b594f09e26a7e902ecbd0600691">>),
+
+  {CT, Tag} = ecu_chacha20_poly1305:encrypt(Key, Nonce, PT, AAD),
+  ?assertEqual(ExpectedCT, CT),
+  ?assertEqual(ExpectedTag, Tag),
+  ?assertEqual({ok, PT}, ecu_chacha20_poly1305:decrypt(Key, Nonce, CT, AAD, Tag)),
+
+  %% Tampered tag / AAD / CT must fail
+  <<T0:8, TRest/binary>> = Tag,
+  ?assertEqual(
+    error, ecu_chacha20_poly1305:decrypt(Key, Nonce, CT, AAD, <<(T0 bxor 1):8, TRest/binary>>)
+  ),
+  ?assertEqual(error, ecu_chacha20_poly1305:decrypt(Key, Nonce, CT, <<"bad">>, Tag)),
+
+  %% Also verify ecu_compat matches OTP crypto
+  {OtpCT, OtpTag} = ecu_compat:aead_encrypt(chacha20_poly1305, Key, Nonce, PT, AAD),
+  ?assertEqual(ExpectedCT, OtpCT),
+  ?assertEqual(ExpectedTag, OtpTag),
+  ?assertEqual({ok, PT}, ecu_compat:aead_decrypt(chacha20_poly1305, Key, Nonce, OtpCT, AAD, OtpTag)).
+
+%% ===================================================================
+%% age v1 Encrypt / Decrypt & Bidirectional Rust `age` Interop
+%% ===================================================================
+
+age_roundtrip_and_interop_test() ->
+  {Rec1, Id1} = ecu_age:generate_x25519(),
+  {Rec2, Id2} = ecu_age:generate_x25519(),
+  ?assertMatch(<<"age1", _/binary>>, Rec1),
+  ?assertMatch(<<"AGE-SECRET-KEY-1", _/binary>>, Id1),
+
+  Payloads = [
+    <<>>,
+    <<"Hello, age-encryption.org/v1!">>,
+    binary:copy(<<16#AB>>, 65536),
+    binary:copy(<<16#CD>>, 150000)
+  ],
+
+  lists:foreach(
+    fun(PT) ->
+      {ok, CT} = ecu_age:encrypt([Rec1, Rec2], PT),
+      ?assertEqual({ok, PT}, ecu_age:decrypt([Id1], CT)),
+      ?assertEqual({ok, PT}, ecu_age:decrypt([Id2], CT)),
+
+      case ecu_age_nif:is_available() of
+        true ->
+          %% Erlang encrypt -> Rust `age` decrypt
+          ?assertEqual(PT, ecu_age_nif:decrypt([Id1], CT)),
+          ?assertEqual(PT, ecu_age_nif:decrypt([Id2], CT)),
+          %% Rust `age` encrypt -> Erlang decrypt
+          RustCT = ecu_age_nif:encrypt([Rec1, Rec2], PT),
+          ?assertEqual({ok, PT}, ecu_age:decrypt([Id1], RustCT)),
+          ?assertEqual({ok, PT}, ecu_age:decrypt([Id2], RustCT));
+        false ->
+          ok
+      end
+    end,
+    Payloads
+  ).
+
+%% ===================================================================
+%% Negative & Adversarial Boundary Tests
+%% ===================================================================
+
+age_negative_tests_test() ->
+  {Rec1, Id1} = ecu_age:generate_x25519(),
+  {_Rec2, Id2} = ecu_age:generate_x25519(),
+  PT = <<"secret payload">>,
+  {ok, CT} = ecu_age:encrypt([Rec1], PT),
+
+  %% Wrong identity
+  ?assertEqual({error, no_matching_identity}, ecu_age:decrypt([Id2], CT)),
+
+  %% Empty recipients / identities
+  ?assertEqual({error, empty_recipients}, ecu_age:encrypt([], PT)),
+  ?assertEqual({error, empty_identities}, ecu_age:decrypt([], CT)),
+
+  %% Tampered last byte (payload tag)
+  Prefix = binary:part(CT, 0, byte_size(CT) - 1),
+  Last = binary:last(CT) bxor 1,
+  ?assertEqual({error, invalid_payload}, ecu_age:decrypt([Id1], <<Prefix/binary, Last:8>>)),
+
+  %% Truncated payload
+  ?assertMatch({error, _}, ecu_age:decrypt([Id1], binary:part(CT, 0, byte_size(CT) - 10))),
+
+  %% Trailing bytes after final chunk
+  ?assertEqual({error, invalid_payload}, ecu_age:decrypt([Id1], <<CT/binary, 0:8>>)),
+
+  %% Invalid Bech32 keys & zero pubkey
+  ?assertEqual({error, invalid_key}, ecu_age:encode_recipient(<<0:256>>)),
+  ?assertMatch({error, _}, ecu_age:decode_recipient(<<"bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4">>)),
+  {ok, Conv0} = ecu_bech32:convert_bits(<<0:256>>, 8, 5, true),
+  {ok, ZeroAddr} = ecu_bech32:encode(<<"age">>, Conv0, bech32),
+  ?assertEqual({error, invalid_key}, ecu_age:decode_recipient(ZeroAddr)),
+  {ok, Conv1} = ecu_bech32:convert_bits(<<1:256>>, 8, 5, true),
+  {ok, Bech32mAddr} = ecu_bech32:encode(<<"age">>, Conv1, bech32m),
+  ?assertEqual({error, invalid_checksum_variant}, ecu_age:decode_recipient(Bech32mAddr)).
