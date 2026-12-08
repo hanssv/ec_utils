@@ -40,7 +40,8 @@ list_suites() ->
     plonk,
     silent_payments,
     pqxdh,
-    adaptor
+    adaptor,
+    ristretto255
   ].
 
 -spec get_benchmarks(atom() | string() | binary()) -> [ecu_bench_runner:bench_def()].
@@ -101,7 +102,8 @@ all_benchmarks() ->
     plonk_benchmarks(),
     silent_payments_benchmarks(),
     pqxdh_benchmarks(),
-    adaptor_benchmarks()
+    adaptor_benchmarks(),
+    ristretto255_benchmarks()
   ]).
 
 %% ===================================================================
@@ -2607,6 +2609,110 @@ adaptor_benchmarks() ->
                     name => <<"Adaptor Extract Witness (Rust NIF schnorr_fun)">>,
                     group => adaptor,
                     run => fun() -> ecu_adaptor_nif:extract(EncPK, R, SHat, Neg, Sig) end
+                  }
+                ];
+              false ->
+                []
+            end;
+          _ ->
+            []
+        end,
+      Base ++ NifBenches;
+    _ ->
+      []
+  end.
+
+%% ===================================================================
+%% Ristretto255 (RFC 9496)
+%% ===================================================================
+
+ristretto255_benchmarks() ->
+  case code:ensure_loaded(ecu_ristretto255) of
+    {module, ecu_ristretto255} ->
+      S1 = <<
+        16#1111111111111111111111111111111111111111111111111111111111111101:256/little-unsigned-integer
+      >>,
+      S2 = <<
+        16#0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:256/little-unsigned-integer
+      >>,
+      P1 = ecu_ristretto255:scalar_mul_base(S1),
+      P2 = ecu_ristretto255:scalar_mul_base(S2),
+      E1 = ecu_ristretto255:encode(P1),
+      E2 = ecu_ristretto255:encode(P2),
+      B64 = <<16#42:512>>,
+      Base = [
+        #{
+          id => ristretto255_encode,
+          name => <<"Ristretto255 Encode (Pure Erlang)">>,
+          group => ristretto255,
+          run => fun() -> ecu_ristretto255:encode(P1) end
+        },
+        #{
+          id => ristretto255_decode,
+          name => <<"Ristretto255 Decode (Pure Erlang)">>,
+          group => ristretto255,
+          run => fun() -> ecu_ristretto255:decode(E1) end
+        },
+        #{
+          id => ristretto255_from_uniform_bytes,
+          name => <<"Ristretto255 From Uniform Bytes (Pure Erlang)">>,
+          group => ristretto255,
+          run => fun() -> ecu_ristretto255:from_uniform_bytes(B64) end
+        },
+        #{
+          id => ristretto255_add,
+          name => <<"Ristretto255 Point Add (Pure Erlang)">>,
+          group => ristretto255,
+          run => fun() -> ecu_ristretto255:add(P1, P2) end
+        },
+        #{
+          id => ristretto255_scalar_mul,
+          name => <<"Ristretto255 Scalar Mul (Pure Erlang)">>,
+          group => ristretto255,
+          run => fun() -> ecu_ristretto255:scalar_mul(S2, P1) end
+        },
+        #{
+          id => ristretto255_scalar_mul_base,
+          name => <<"Ristretto255 Scalar Mul Base (Pure Erlang)">>,
+          group => ristretto255,
+          run => fun() -> ecu_ristretto255:scalar_mul_base(S2) end
+        }
+      ],
+      NifBenches =
+        case code:ensure_loaded(ecu_ristretto255_nif) of
+          {module, ecu_ristretto255_nif} ->
+            case ecu_ristretto255_nif:is_available() of
+              true ->
+                [
+                  #{
+                    id => ristretto255_decode_nif,
+                    name => <<"Ristretto255 Decode (Rust NIF curve25519-dalek)">>,
+                    group => ristretto255,
+                    run => fun() -> ecu_ristretto255_nif:decode_valid(E1) end
+                  },
+                  #{
+                    id => ristretto255_from_uniform_bytes_nif,
+                    name => <<"Ristretto255 From Uniform Bytes (Rust NIF curve25519-dalek)">>,
+                    group => ristretto255,
+                    run => fun() -> ecu_ristretto255_nif:from_uniform_bytes(B64) end
+                  },
+                  #{
+                    id => ristretto255_add_nif,
+                    name => <<"Ristretto255 Point Add (Rust NIF curve25519-dalek)">>,
+                    group => ristretto255,
+                    run => fun() -> ecu_ristretto255_nif:add(E1, E2) end
+                  },
+                  #{
+                    id => ristretto255_scalar_mul_nif,
+                    name => <<"Ristretto255 Scalar Mul (Rust NIF curve25519-dalek)">>,
+                    group => ristretto255,
+                    run => fun() -> ecu_ristretto255_nif:scalar_mul(S2, E1) end
+                  },
+                  #{
+                    id => ristretto255_scalar_mul_base_nif,
+                    name => <<"Ristretto255 Scalar Mul Base (Rust NIF curve25519-dalek)">>,
+                    group => ristretto255,
+                    run => fun() -> ecu_ristretto255_nif:scalar_mul_base(S2) end
                   }
                 ];
               false ->

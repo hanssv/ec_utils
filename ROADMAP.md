@@ -370,7 +370,7 @@ This document outlines planned enhancements, cryptographic extensions, and archi
 - **Standard**: [RFC 9496](https://datatracker.ietf.org/doc/html/rfc9496) (ristretto255), [RFC 9497](https://datatracker.ietf.org/doc/html/rfc9497) (OPRF/VOPRF), & [OPAQUE](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-opaque) (Asymmetric PAKE).
 - **Goal**: Provide a prime-order, cofactor-free Curve25519 group abstraction and modern oblivious PRF / password-authenticated key exchange primitives.
 - **Features**:
-  - Canonical ristretto255 group encoding, decoding, and Elligator-style hash-to-group.
+  - `ecu_ristretto255`: Canonical ristretto255 group encoding, decoding, and Elligator-style hash-to-group (RFC 9496) `[Completed]`.
   - Verifiable Oblivious Pseudorandom Functions (OPRF / VOPRF) for privacy-preserving tokens.
   - OPAQUE asymmetric PAKE registration and login handshake without exposing plaintext passwords to the server.
 
