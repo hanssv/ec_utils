@@ -404,4 +404,16 @@ This document outlines planned enhancements, cryptographic extensions, and archi
   - Stateful Noise `CipherState` / `SymmetricState` / `HandshakeState` (`X25519`, `X448`, `HKDF`, `BLAKE2b`/`SHA-256`).
   - Optional post-quantum hybrid KEM handshake patterns using `ecu_ml_kem` alongside `enoise` transport framing.
 
+---
+
+## 28. `age` v1 File Encryption (`age-encryption.org/v1`) `[Completed]`
+
+- **Standard**: [age-encryption.org/v1](https://age-encryption.org/v1) & [RFC 8439](https://datatracker.ietf.org/doc/html/rfc8439) (ChaCha20-Poly1305).
+- **Goal**: Provide a clean, pure-Erlang hybrid encryption envelope compatible with `age` / `rage` tooling.
+- **Features `[Completed]`**:
+  - `ecu_chacha20_poly1305` & `ecu_compat` AEAD dispatch: Pure-Erlang RFC 8439 ChaCha20-Poly1305 with transparent OTP `crypto` / `-DECU_NO_CRYPTO` mode support.
+  - `ecu_age`: Bech32 `age1...` / `AGE-SECRET-KEY-1...` keys, X25519 file-key wrapping stanzas, HMAC-SHA256 header authentication, and 64 KiB chunked STREAM encryption/decryption.
+  - Rust reference test oracle (`crates/age_nif` & `test/ecu_age_nif.erl`) wrapping `age` (`0.13.0`) for bidirectional interoperability fuzzing and benchmarking.
+  - Comprehensive EUnit tests (`age_tests.erl`), QuickCheck properties (`age_eqc.erl`), and benchmarks (`bench/ecu_bench_suites.erl`).
+
 

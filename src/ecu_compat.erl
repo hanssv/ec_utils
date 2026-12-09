@@ -29,6 +29,8 @@
   hkdf/5,
   pbkdf2_hmac/5,
   mod_pow/3,
+  aead_encrypt/5,
+  aead_decrypt/6,
   is_crypto_available/0,
   mode/0,
   set_mode/1
@@ -238,6 +240,50 @@ mod_pow(A, B, P) ->
       crypto:mod_pow(A, B, P);
     false ->
       pure_mod_pow(A, B, P)
+  end.
+-endif.
+
+-spec aead_encrypt(
+  chacha20_poly1305,
+  <<_:256>>,
+  <<_:96>>,
+  binary(),
+  binary()
+) -> {binary(), <<_:128>>}.
+-ifdef(ECU_NO_CRYPTO).
+aead_encrypt(chacha20_poly1305, Key, Nonce, Plaintext, AAD) ->
+  ecu_chacha20_poly1305:encrypt(Key, Nonce, Plaintext, AAD).
+-else.
+aead_encrypt(chacha20_poly1305, Key, Nonce, Plaintext, AAD) ->
+  case is_crypto_available() of
+    true ->
+      crypto:crypto_one_time_aead(chacha20_poly1305, Key, Nonce, Plaintext, AAD, true);
+    false ->
+      ecu_chacha20_poly1305:encrypt(Key, Nonce, Plaintext, AAD)
+  end.
+-endif.
+
+-spec aead_decrypt(
+  chacha20_poly1305,
+  <<_:256>>,
+  <<_:96>>,
+  binary(),
+  binary(),
+  <<_:128>>
+) -> {ok, binary()} | error.
+-ifdef(ECU_NO_CRYPTO).
+aead_decrypt(chacha20_poly1305, Key, Nonce, Ciphertext, AAD, Tag) ->
+  ecu_chacha20_poly1305:decrypt(Key, Nonce, Ciphertext, AAD, Tag).
+-else.
+aead_decrypt(chacha20_poly1305, Key, Nonce, Ciphertext, AAD, Tag) ->
+  case is_crypto_available() of
+    true ->
+      case crypto:crypto_one_time_aead(chacha20_poly1305, Key, Nonce, Ciphertext, AAD, Tag, false) of
+        Plaintext when is_binary(Plaintext) -> {ok, Plaintext};
+        error -> error
+      end;
+    false ->
+      ecu_chacha20_poly1305:decrypt(Key, Nonce, Ciphertext, AAD, Tag)
   end.
 -endif.
 

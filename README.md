@@ -9,7 +9,7 @@ BIP-340 Schnorr (**+ Adaptor Signatures**), **ML-DSA / FIPS 204**, **SLH-DSA / F
 pairing-friendly cryptography & zero-knowledge proof verification (**BLS12-381**, **BN254**, **Groth16**, **PLONK**, **BabyJubjub**, **Jubjub**, **Pedersen**, **KZG / EIP-4844**, **Circom / ZoKrates R1CS & WTNS**),
 Hash-to-Curve (RFC 9380), Verifiable Random Functions (VRF / RFC 9381),
 hierarchical deterministic wallets (BIP-32, SLIP-0010, AEX-10),
-mnemonics (BIP-39), **Silent Payments (BIP-352)**, and address encodings (Base58, Base58Check, Bech32, Bech32m).
+mnemonics (BIP-39), **Silent Payments (BIP-352)**, **`age` v1 file encryption**, and address encodings (Base58, Base58Check, Bech32, Bech32m).
 
 This library has **zero external C or third-party dependencies** in production
 and runs completely self-contained on the BEAM. Reference NIFs in `crates/`
@@ -336,6 +336,16 @@ BobKeys = #{suite => ml_kem_1024, ik => BobIK, spk => BobSPK, pqsk => BobPQSK, o
 {ok, #{shared_secret := BobSK, associated_data := AD}} =
   ecu_pqxdh:respond(BobKeys, InitMsg),
 true = (AliceSK =:= BobSK).
+```
+
+### `age` File Encryption (`age-encryption.org/v1`)
+
+Pure-Erlang `age` v1 hybrid encryption with X25519 (`age1...` / `AGE-SECRET-KEY-1...`), RFC 8439 ChaCha20-Poly1305 (via `ecu_compat`), and 64 KiB chunked STREAM payloads:
+
+```erlang
+{Recipient, Identity} = ecu_age:generate_x25519(),
+{ok, Ciphertext} = ecu_age:encrypt([Recipient], <<"Secret payload">>),
+{ok, <<"Secret payload">>} = ecu_age:decrypt([Identity], Ciphertext).
 ```
 
 ### Quantum-Resistant Key Encapsulation (ML-KEM / FIPS 203) & Hybrid Key Exchange
@@ -1081,6 +1091,14 @@ the library incorporates key algorithmic optimizations:
 | **ristretto255 add** | — | **2.04 µs** | — | 11.7 µs (`curve25519-dalek` Rust NIF)* | **5.72× faster** |
 | **ristretto255 scalar_mul** | — | **633 µs** | — | 38.6 µs (`curve25519-dalek` Rust NIF) | 16.4× |
 | **ristretto255 scalar_mul_base** | — | **127 µs** | — | 12.9 µs (`curve25519-dalek` Rust NIF) | 9.83× |
+| **age v1 encrypt (1 KiB)** | — | **1.21 ms** | — | 59.7 µs (`age` Rust NIF) | 20.2× |
+| **age v1 decrypt (1 KiB)** | — | **1.14 ms** | — | 64.4 µs (`age` Rust NIF) | 17.7× |
+| **age v1 encrypt (100 KiB)** | — | **1.32 ms** | — | 242 µs (`age` Rust NIF) | 5.45× |
+| **age v1 decrypt (100 KiB)** | — | **1.26 ms** | — | 218 µs (`age` Rust NIF) | 5.79× |
+| **chacha20-poly1305 encrypt (1 KiB)** | 1.16 µs | **49.2 µs** | 42.4× | — | — |
+| **chacha20-poly1305 decrypt (1 KiB)** | 1.12 µs | **50.2 µs** | 44.8× | — | — |
+| **chacha20-poly1305 encrypt (64 KiB)** | 37.8 µs | **3.01 ms** | 79.5× | — | — |
+| **chacha20-poly1305 decrypt (64 KiB)** | 37.0 µs | **2.94 ms** | 79.4× | — | — |
 
 *Notes:*
 - *Pure Erlang point addition is faster than `enacl` because calling the NIF incurs marshalling and point decompression overhead.*
@@ -1099,6 +1117,7 @@ the library incorporates key algorithmic optimizations:
 - *PQXDH reference benchmarks use an optional Rust test NIF (`crates/pqxdh_nif`) wrapping `xeddsa`, `x25519-dalek`, `ml-kem`, and `hkdf`, buildable via `make pqxdh_reference`.*
 - *Schnorr Adaptor Signature reference benchmarks use an optional Rust test NIF (`crates/adaptor_nif`) wrapping `schnorr_fun`, buildable via `make adaptor_reference`.*
 - *Ristretto255 reference benchmarks use an optional Rust test NIF (`crates/ristretto255_nif`) wrapping `curve25519-dalek`, buildable via `make ristretto255_reference`.*
+- *`age` v1 reference benchmarks use an optional Rust test NIF (`crates/age_nif`) wrapping `age` (`str4d/rage`), buildable via `make age_reference`.*
 - *Pure Erlang SLH-DSA signing executes ~80,000 hash operations. SHA-2 parameter sets (`slh_dsa_sha2_128f` at 346 ms) are ~24× faster than SHAKE parameter sets (`slh_dsa_shake_128f` at 8.20 s) because Keccak-f[1600] operates on 64-bit uints that exceed BEAM's 60-bit `smallint` range and lack SIMD vectorization. In contrast, native OpenSSL uses multi-buffer SIMD (AVX2/AVX-512) to compute 4–8 Keccak states concurrently, reaching 27.2 ms.*
 - *All reference NIFs can be built together using `make reference_nifs`.*
 
@@ -1138,6 +1157,7 @@ See [ROADMAP.md](ROADMAP.md) for details on completed milestones and planned cry
 - **Post-Quantum Hybrid Handshake (PQXDH)**: Signal PQXDH asynchronous authenticated key agreement with XEdDSA, X25519, ML-KEM-1024 / ML-KEM-768, and HKDF-SHA512 `[Completed]`.
 - **Schnorr Adaptor Signatures**: BIP-340 Scriptless Scripts (`pre_sign`, `pre_verify`, `adapt`, `extract`) `[Completed]`.
 - **Ristretto255 (RFC 9496)**: Prime-order Curve25519 group (`encode`, `decode`, `from_uniform_bytes`, `hash_from_bytes`, group arithmetic) `[Completed]`.
+- **`age` v1 File Encryption**: Pure-Erlang `age-encryption.org/v1` (`ecu_age` + `ecu_chacha20_poly1305`) with X25519 recipients and 64 KiB STREAM AEAD `[Completed]`.
 
 Security Considerations & Limitations
 -------------------------------------
