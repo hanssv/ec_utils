@@ -412,7 +412,44 @@ ml_kem_benchmarks() ->
       group => ml_kem,
       run => {fun({SK, CT}) -> ecu_ml_kem:decaps(SK, CT) end, {SK1024, CT1024}}
     }
-  ].
+  ] ++
+    case
+      erlang:function_exported(crypto, encapsulate_key, 2) andalso
+        try
+          lists:member(mlkem768, crypto:supports(kems))
+        catch
+          _:_ -> false
+        end
+    of
+      true ->
+        {PK768F, SK768F} = ecu_ml_kem:keypair_from_seed_fips203(ml_kem_768, SeedD, SeedZ),
+        {_SS768F, CT768F} = ecu_ml_kem:encaps(PK768F, SeedD),
+        [
+          #{
+            id => ml_kem_768_keypair_otp,
+            name => <<"ML-KEM-768 Keypair (OTP crypto)">>,
+            group => ml_kem,
+            run => fun() -> crypto:generate_key(mlkem768, []) end
+          },
+          #{
+            id => ml_kem_768_encaps_otp,
+            name => <<"ML-KEM-768 Encaps (OTP crypto)">>,
+            group => ml_kem,
+            run => {fun(PK) -> erlang:apply(crypto, encapsulate_key, [mlkem768, PK]) end, PK768F}
+          },
+          #{
+            id => ml_kem_768_decaps_otp,
+            name => <<"ML-KEM-768 Decaps (OTP crypto)">>,
+            group => ml_kem,
+            run =>
+              {fun({SK, CT}) -> erlang:apply(crypto, decapsulate_key, [mlkem768, SK, CT]) end, {
+                SK768F, CT768F
+              }}
+          }
+        ];
+      false ->
+        []
+    end.
 
 %% ===================================================================
 %% Post-Quantum: ML-DSA (FIPS 204)
@@ -487,7 +524,56 @@ ml_dsa_benchmarks() ->
       group => ml_dsa,
       run => {fun({M, Sig, PK}) -> ecu_ml_dsa:verify(M, Sig, PK) end, {Msg, Sig87, PK87}}
     }
-  ].
+  ] ++
+    case
+      try
+        lists:member(mldsa65, crypto:supports(public_keys))
+      catch
+        _:_ -> false
+      end
+    of
+      true ->
+        OtpSeedBench =
+          try erlang:apply(crypto, generate_key, [mldsa65, [], {seed, Seed65}]) of
+            _ ->
+              [
+                #{
+                  id => ml_dsa_65_keypair_seed_otp,
+                  name => <<"ML-DSA-65 Keypair from seed (OTP crypto)">>,
+                  group => ml_dsa,
+                  run =>
+                    {fun(S) -> erlang:apply(crypto, generate_key, [mldsa65, [], {seed, S}]) end, Seed65}
+                }
+              ]
+          catch
+            _:_ -> []
+          end,
+        [
+          #{
+            id => ml_dsa_65_keypair_otp,
+            name => <<"ML-DSA-65 Keypair (OTP crypto)">>,
+            group => ml_dsa,
+            run => fun() -> crypto:generate_key(mldsa65, []) end
+          },
+          #{
+            id => ml_dsa_65_sign_otp,
+            name => <<"ML-DSA-65 Sign (OTP crypto)">>,
+            group => ml_dsa,
+            run => {fun({M, SK}) -> crypto:sign(mldsa65, none, M, SK) end, {Msg, SK65}}
+          },
+          #{
+            id => ml_dsa_65_verify_otp,
+            name => <<"ML-DSA-65 Verify (OTP crypto)">>,
+            group => ml_dsa,
+            run =>
+              {fun({M, Sig, PK}) -> crypto:verify(mldsa65, none, M, Sig, PK) end, {
+                Msg, Sig65, PK65
+              }}
+          }
+        ] ++ OtpSeedBench;
+      false ->
+        []
+    end.
 
 %% ===================================================================
 %% SLH-DSA (FIPS 205)
@@ -533,7 +619,44 @@ slh_dsa_benchmarks() ->
               {Msg, Sig_sha2, PK_sha2}
             }
         }
-      ];
+      ] ++
+        case
+          try
+            lists:member(slh_dsa_sha2_128f, crypto:supports(public_keys))
+          catch
+            _:_ -> false
+          end
+        of
+          true ->
+            [
+              #{
+                id => slh_dsa_sha2_128f_keypair_otp,
+                name => <<"SLH-DSA-SHA2-128f Keypair (OTP crypto)">>,
+                group => slh_dsa,
+                run => fun() -> crypto:generate_key(slh_dsa_sha2_128f, []) end
+              },
+              #{
+                id => slh_dsa_sha2_128f_sign_otp,
+                name => <<"SLH-DSA-SHA2-128f Sign (OTP crypto)">>,
+                group => slh_dsa,
+                run =>
+                  {fun({M, SK}) -> crypto:sign(slh_dsa_sha2_128f, none, M, SK) end, {
+                    Msg, SK_sha2
+                  }}
+              },
+              #{
+                id => slh_dsa_sha2_128f_verify_otp,
+                name => <<"SLH-DSA-SHA2-128f Verify (OTP crypto)">>,
+                group => slh_dsa,
+                run =>
+                  {fun({M, Sig, PK}) -> crypto:verify(slh_dsa_sha2_128f, none, M, Sig, PK) end, {
+                    Msg, Sig_sha2, PK_sha2
+                  }}
+              }
+            ];
+          false ->
+            []
+        end;
     _ ->
       []
   end.

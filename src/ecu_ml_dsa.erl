@@ -706,22 +706,21 @@ expand_a(Rho, K, L) ->
 
 -spec rej_ntt_poly(binary(), non_neg_integer(), non_neg_integer()) -> poly_tuple().
 rej_ntt_poly(Rho, S, R) ->
-  rej_ntt_poly_stream(Rho, S, R, 840, []).
+  rej_ntt_poly_stream(Rho, S, R, 840).
 
 -spec rej_ntt_poly_stream(
   binary(),
   non_neg_integer(),
   non_neg_integer(),
-  pos_integer(),
-  [non_neg_integer()]
+  pos_integer()
 ) -> poly_tuple().
-rej_ntt_poly_stream(Rho, S, R, ByteLen, Acc) ->
+rej_ntt_poly_stream(Rho, S, R, ByteLen) ->
   Bytes = shake128(<<Rho/binary, S:8, R:8>>, ByteLen * 8),
-  case rej_ntt_extract(Bytes, Acc, length(Acc)) of
+  case rej_ntt_extract(Bytes, [], 0) of
     {ok, Coeffs} ->
       list_to_tuple(Coeffs);
-    {need_more, PartialAcc} ->
-      rej_ntt_poly_stream(Rho, S, R, ByteLen + 168, PartialAcc)
+    {need_more, _PartialAcc} ->
+      rej_ntt_poly_stream(Rho, S, R, ByteLen + 168)
   end.
 
 -spec rej_ntt_extract(binary(), [non_neg_integer()], non_neg_integer()) ->
@@ -754,22 +753,21 @@ rej_bounded_poly(RhoPrime, R, Eta) ->
       Eta =:= 2 -> 136;
       true -> 272
     end,
-  rej_bounded_poly_stream(RhoPrime, R, Eta, InitialLen, []).
+  rej_bounded_poly_stream(RhoPrime, R, Eta, InitialLen).
 
 -spec rej_bounded_poly_stream(
   binary(),
   non_neg_integer(),
   pos_integer(),
-  pos_integer(),
-  [integer()]
+  pos_integer()
 ) -> poly_tuple().
-rej_bounded_poly_stream(RhoPrime, R, Eta, ByteLen, Acc) ->
+rej_bounded_poly_stream(RhoPrime, R, Eta, ByteLen) ->
   Bytes = shake256(<<RhoPrime/binary, R:16/little>>, ByteLen * 8),
-  case rej_bounded_extract(Bytes, Acc, length(Acc), Eta) of
+  case rej_bounded_extract(Bytes, [], 0, Eta) of
     {ok, Coeffs} ->
       list_to_tuple(Coeffs);
-    {need_more, PartialAcc} ->
-      rej_bounded_poly_stream(RhoPrime, R, Eta, ByteLen + 136, PartialAcc)
+    {need_more, _PartialAcc} ->
+      rej_bounded_poly_stream(RhoPrime, R, Eta, ByteLen + 136)
   end.
 
 -spec rej_bounded_extract(binary(), [integer()], non_neg_integer(), pos_integer()) ->

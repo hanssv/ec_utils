@@ -426,20 +426,19 @@ sample_matrix_a_transpose(K, Rho) ->
 
 -spec sample_ntt(<<_:256>>, non_neg_integer(), non_neg_integer()) -> poly().
 sample_ntt(Rho, J, I) ->
-  sample_ntt_stream(Rho, J, I, 672, []).
+  sample_ntt_stream(Rho, J, I, 672).
 
 -spec sample_ntt_stream(
   <<_:256>>,
   non_neg_integer(),
   non_neg_integer(),
-  pos_integer(),
-  [non_neg_integer()]
+  pos_integer()
 ) -> poly().
-sample_ntt_stream(Rho, J, I, ByteLen, Acc) ->
+sample_ntt_stream(Rho, J, I, ByteLen) ->
   Bytes = shake128(<<Rho/binary, J:8, I:8>>, ByteLen * 8),
-  case sample_ntt_bytes(Bytes, Acc) of
+  case sample_ntt_bytes(Bytes, []) of
     {ok, Coeffs} -> Coeffs;
-    {need_more, PartialAcc} -> sample_ntt_stream(Rho, J, I, ByteLen + 168, PartialAcc)
+    {need_more, _PartialAcc} -> sample_ntt_stream(Rho, J, I, ByteLen + 168)
   end.
 
 -spec sample_ntt_bytes(binary(), [non_neg_integer()]) ->
