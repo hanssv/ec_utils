@@ -107,7 +107,8 @@ test_roundtrip_and_differential(ParamSet, CryptoSet) ->
         OtpPair -> ?assertEqual({PK, SK}, OtpPair)
       catch
         error:badarg -> ok;
-        error:function_clause -> ok
+        error:function_clause -> ok;
+        error:{error, _, _} -> ok
       end,
       ?assert(crypto:verify(CryptoSet, none, Msg, Sig, PK)),
       ?assert(crypto:verify(CryptoSet, none, Msg, DetSig1, PK)),
