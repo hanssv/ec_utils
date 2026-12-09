@@ -1,3 +1,4 @@
+use age::pq;
 use age::secrecy::ExposeSecret;
 use age::x25519;
 use rustler::{Binary, Env, NewBinary};
@@ -29,6 +30,18 @@ fn generate_x25519<'a>(env: Env<'a>) -> (Binary<'a>, Binary<'a>) {
 }
 
 #[rustler::nif]
+fn generate_pq<'a>(env: Env<'a>) -> (Binary<'a>, Binary<'a>) {
+    let id = pq::Identity::generate();
+    let rec = id.to_public();
+    let id_str = id.to_string();
+    let rec_str = rec.to_string();
+    (
+        to_binary(env, rec_str.as_bytes()),
+        to_binary(env, id_str.expose_secret().as_bytes()),
+    )
+}
+
+#[rustler::nif]
 #[allow(deprecated)]
 fn encrypt<'a>(
     env: Env<'a>,
@@ -38,8 +51,13 @@ fn encrypt<'a>(
     let mut recs: Vec<Box<dyn age::Recipient + Send>> = Vec::with_capacity(recipients_bin.len());
     for r_bin in recipients_bin {
         let s = std::str::from_utf8(r_bin.as_slice()).map_err(|_| rustler::Error::BadArg)?;
-        let r = x25519::Recipient::from_str(s).map_err(|_| rustler::Error::BadArg)?;
-        recs.push(Box::new(r));
+        if s.starts_with("age1pq1") {
+            let r = pq::Recipient::from_str(s).map_err(|_| rustler::Error::BadArg)?;
+            recs.push(Box::new(r));
+        } else {
+            let r = x25519::Recipient::from_str(s).map_err(|_| rustler::Error::BadArg)?;
+            recs.push(Box::new(r));
+        }
     }
     let encryptor =
         age::Encryptor::with_recipients(recs.iter().map(|r| r.as_ref() as &dyn age::Recipient))
@@ -61,17 +79,22 @@ fn decrypt<'a>(
     identities_bin: Vec<Binary>,
     ciphertext: Binary,
 ) -> Result<Binary<'a>, rustler::Error> {
-    let mut ids: Vec<x25519::Identity> = Vec::with_capacity(identities_bin.len());
+    let mut ids: Vec<Box<dyn age::Identity>> = Vec::with_capacity(identities_bin.len());
     for id_bin in identities_bin {
         let s = std::str::from_utf8(id_bin.as_slice()).map_err(|_| rustler::Error::BadArg)?;
-        let id = x25519::Identity::from_str(s).map_err(|_| rustler::Error::BadArg)?;
-        ids.push(id);
+        if s.starts_with("AGE-SECRET-KEY-PQ-1") {
+            let id = pq::Identity::from_str(s).map_err(|_| rustler::Error::BadArg)?;
+            ids.push(Box::new(id));
+        } else {
+            let id = x25519::Identity::from_str(s).map_err(|_| rustler::Error::BadArg)?;
+            ids.push(Box::new(id));
+        }
     }
     let decryptor =
         age::Decryptor::new(ciphertext.as_slice()).map_err(|_| rustler::Error::BadArg)?;
     let mut decrypted = vec![];
     let mut reader = decryptor
-        .decrypt(ids.iter().map(|i| i as &dyn age::Identity))
+        .decrypt(ids.iter().map(|i| i.as_ref()))
         .map_err(|_| rustler::Error::BadArg)?;
     reader
         .read_to_end(&mut decrypted)

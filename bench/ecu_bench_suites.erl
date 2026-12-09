@@ -2807,8 +2807,84 @@ age_benchmarks() ->
           _ ->
             []
         end,
-      Base ++ NifBenches;
+      Base ++ NifBenches ++ age_pq_benchmarks(Payload1K, Payload100K);
     _ ->
+      []
+  end.
+
+age_pq_benchmarks(Payload1K, Payload100K) ->
+  case erlang:function_exported(ecu_age, pq_keypair_from_secret, 1) of
+    true ->
+      {ok, {PqRec, PqId}} = ecu_age:pq_keypair_from_secret(
+        <<16#2222222222222222222222222222222222222222222222222222222222222222:256>>
+      ),
+      {ok, PqCT1K} = ecu_age:encrypt([PqRec], Payload1K),
+      {ok, PqCT100K} = ecu_age:encrypt([PqRec], Payload100K),
+      PqBase = [
+        #{
+          id => age_pq_encrypt_1k,
+          name => <<"age PQ (mlkem768x25519) Encrypt 1 KiB (Pure Erlang)">>,
+          group => age,
+          run => fun() -> ecu_age:encrypt([PqRec], Payload1K) end
+        },
+        #{
+          id => age_pq_decrypt_1k,
+          name => <<"age PQ (mlkem768x25519) Decrypt 1 KiB (Pure Erlang)">>,
+          group => age,
+          run => fun() -> ecu_age:decrypt([PqId], PqCT1K) end
+        },
+        #{
+          id => age_pq_encrypt_100k,
+          name => <<"age PQ (mlkem768x25519) Encrypt 100 KiB (Pure Erlang)">>,
+          group => age,
+          run => fun() -> ecu_age:encrypt([PqRec], Payload100K) end
+        },
+        #{
+          id => age_pq_decrypt_100k,
+          name => <<"age PQ (mlkem768x25519) Decrypt 100 KiB (Pure Erlang)">>,
+          group => age,
+          run => fun() -> ecu_age:decrypt([PqId], PqCT100K) end
+        }
+      ],
+      PqNif =
+        case code:ensure_loaded(ecu_age_nif) of
+          {module, ecu_age_nif} ->
+            case ecu_age_nif:is_available() of
+              true ->
+                [
+                  #{
+                    id => age_pq_encrypt_1k_nif,
+                    name => <<"age PQ (mlkem768x25519) Encrypt 1 KiB (Rust NIF age)">>,
+                    group => age,
+                    run => fun() -> ecu_age_nif:encrypt([PqRec], Payload1K) end
+                  },
+                  #{
+                    id => age_pq_decrypt_1k_nif,
+                    name => <<"age PQ (mlkem768x25519) Decrypt 1 KiB (Rust NIF age)">>,
+                    group => age,
+                    run => fun() -> ecu_age_nif:decrypt([PqId], PqCT1K) end
+                  },
+                  #{
+                    id => age_pq_encrypt_100k_nif,
+                    name => <<"age PQ (mlkem768x25519) Encrypt 100 KiB (Rust NIF age)">>,
+                    group => age,
+                    run => fun() -> ecu_age_nif:encrypt([PqRec], Payload100K) end
+                  },
+                  #{
+                    id => age_pq_decrypt_100k_nif,
+                    name => <<"age PQ (mlkem768x25519) Decrypt 100 KiB (Rust NIF age)">>,
+                    group => age,
+                    run => fun() -> ecu_age_nif:decrypt([PqId], PqCT100K) end
+                  }
+                ];
+              false ->
+                []
+            end;
+          _ ->
+            []
+        end,
+      PqBase ++ PqNif;
+    false ->
       []
   end.
 
