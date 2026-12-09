@@ -340,12 +340,18 @@ true = (AliceSK =:= BobSK).
 
 ### `age` File Encryption (`age-encryption.org/v1`)
 
-Pure-Erlang `age` v1 hybrid encryption with X25519 (`age1...` / `AGE-SECRET-KEY-1...`), RFC 8439 ChaCha20-Poly1305 (via `ecu_compat`), and 64 KiB chunked STREAM payloads:
+Pure-Erlang `age` v1 hybrid encryption supporting both classical X25519 (`age1...` / `AGE-SECRET-KEY-1...`) and Post-Quantum `mlkem768x25519` (`age1pq1...` / `AGE-SECRET-KEY-PQ-1...`, X-Wing KEM + HPKE Base Mode), RFC 8439 ChaCha20-Poly1305 (via `ecu_compat`), and 64 KiB chunked STREAM payloads:
 
 ```erlang
+%% Classical X25519
 {Recipient, Identity} = ecu_age:generate_x25519(),
 {ok, Ciphertext} = ecu_age:encrypt([Recipient], <<"Secret payload">>),
-{ok, <<"Secret payload">>} = ecu_age:decrypt([Identity], Ciphertext).
+{ok, <<"Secret payload">>} = ecu_age:decrypt([Identity], Ciphertext),
+
+%% Post-Quantum Hybrid (mlkem768x25519 / X-Wing + HPKE Base Mode)
+{PqRecipient, PqIdentity} = ecu_age:generate_pq(),
+{ok, PqCiphertext} = ecu_age:encrypt([PqRecipient], <<"PQ secret payload">>),
+{ok, <<"PQ secret payload">>} = ecu_age:decrypt([PqIdentity], PqCiphertext).
 ```
 
 ### Quantum-Resistant Key Encapsulation (ML-KEM / FIPS 203) & Hybrid Key Exchange
@@ -1095,6 +1101,10 @@ the library incorporates key algorithmic optimizations:
 | **age v1 decrypt (1 KiB)** | — | **1.14 ms** | — | 64.4 µs (`age` Rust NIF) | 17.7× |
 | **age v1 encrypt (100 KiB)** | — | **1.32 ms** | — | 242 µs (`age` Rust NIF) | 5.45× |
 | **age v1 decrypt (100 KiB)** | — | **1.26 ms** | — | 218 µs (`age` Rust NIF) | 5.79× |
+| **age PQ encrypt (1 KiB)** | — | **3.73 ms** | — | 154 µs (`age` Rust NIF) | 24.2× |
+| **age PQ decrypt (1 KiB)** | — | **4.41 ms** | — | 704 µs (`age` Rust NIF) | 6.27× |
+| **age PQ encrypt (100 KiB)** | — | **3.76 ms** | — | 337 µs (`age` Rust NIF) | 11.2× |
+| **age PQ decrypt (100 KiB)** | — | **4.42 ms** | — | 872 µs (`age` Rust NIF) | 5.07× |
 | **chacha20-poly1305 encrypt (1 KiB)** | 1.16 µs | **49.2 µs** | 42.4× | — | — |
 | **chacha20-poly1305 decrypt (1 KiB)** | 1.12 µs | **50.2 µs** | 44.8× | — | — |
 | **chacha20-poly1305 encrypt (64 KiB)** | 37.8 µs | **3.01 ms** | 79.5× | — | — |
@@ -1157,7 +1167,7 @@ See [ROADMAP.md](ROADMAP.md) for details on completed milestones and planned cry
 - **Post-Quantum Hybrid Handshake (PQXDH)**: Signal PQXDH asynchronous authenticated key agreement with XEdDSA, X25519, ML-KEM-1024 / ML-KEM-768, and HKDF-SHA512 `[Completed]`.
 - **Schnorr Adaptor Signatures**: BIP-340 Scriptless Scripts (`pre_sign`, `pre_verify`, `adapt`, `extract`) `[Completed]`.
 - **Ristretto255 (RFC 9496)**: Prime-order Curve25519 group (`encode`, `decode`, `from_uniform_bytes`, `hash_from_bytes`, group arithmetic) `[Completed]`.
-- **`age` v1 File Encryption**: Pure-Erlang `age-encryption.org/v1` (`ecu_age` + `ecu_chacha20_poly1305`) with X25519 recipients and 64 KiB STREAM AEAD `[Completed]`.
+- **`age` v1 & Post-Quantum File Encryption**: Pure-Erlang `age-encryption.org/v1` (`ecu_age` + `ecu_chacha20_poly1305`) with X25519 and Post-Quantum `mlkem768x25519` (X-Wing + HPKE Base Mode) recipients and 64 KiB STREAM AEAD `[Completed]`.
 
 Security Considerations & Limitations
 -------------------------------------

@@ -9,6 +9,7 @@
   is_available/0,
   is_loaded/0,
   generate_x25519/0,
+  generate_pq/0,
   encrypt/2,
   decrypt/2
 ]).
@@ -56,6 +57,9 @@ is_loaded() ->
   erlang:nif_error(not_loaded).
 
 generate_x25519() ->
+  erlang:nif_error(not_loaded).
+
+generate_pq() ->
   erlang:nif_error(not_loaded).
 
 encrypt(_Recipients, _Plaintext) ->

@@ -412,7 +412,7 @@ This document outlines planned enhancements, cryptographic extensions, and archi
 - **Goal**: Provide a clean, pure-Erlang hybrid encryption envelope compatible with `age` / `rage` tooling.
 - **Features `[Completed]`**:
   - `ecu_chacha20_poly1305` & `ecu_compat` AEAD dispatch: Pure-Erlang RFC 8439 ChaCha20-Poly1305 with transparent OTP `crypto` / `-DECU_NO_CRYPTO` mode support.
-  - `ecu_age`: Bech32 `age1...` / `AGE-SECRET-KEY-1...` keys, X25519 file-key wrapping stanzas, HMAC-SHA256 header authentication, and 64 KiB chunked STREAM encryption/decryption.
+  - `ecu_age`: Bech32 `age1...` / `AGE-SECRET-KEY-1...` (X25519) and `age1pq1...` / `AGE-SECRET-KEY-PQ-1...` (`mlkem768x25519`, X-Wing KEM + RFC 9180 HPKE Base Mode) keys and file-key wrapping stanzas, HMAC-SHA256 header authentication, and 64 KiB chunked STREAM encryption/decryption.
   - Rust reference test oracle (`crates/age_nif` & `test/ecu_age_nif.erl`) wrapping `age` (`0.13.0`) for bidirectional interoperability fuzzing and benchmarking.
   - Comprehensive EUnit tests (`age_tests.erl`), QuickCheck properties (`age_eqc.erl`), and benchmarks (`bench/ecu_bench_suites.erl`).
 

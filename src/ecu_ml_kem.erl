@@ -24,6 +24,7 @@
 -export([
   keypair/1,
   keypair_from_seed/3,
+  keypair_from_seed_fips203/3,
   encaps/1,
   encaps/2,
   decaps/2,
@@ -76,17 +77,33 @@ keypair(ParamSet) ->
   SeedZ = ecu_compat:strong_rand_bytes(32),
   keypair_from_seed(ParamSet, SeedD, SeedZ).
 
-%% @doc Deterministically derive a keypair from two 32-byte seeds (d, z) per FIPS 203.
+%% @doc Deterministically derive a keypair from two 32-byte seeds (d, z) per FIPS 203 IPD.
 -spec keypair_from_seed(parameter_set(), <<_:256>>, <<_:256>>) -> {public_key(), secret_key()}.
-keypair_from_seed(ParamSet, SeedD, SeedZ) when
+keypair_from_seed(ParamSet, SeedD, SeedZ) ->
+  keypair_from_seed_impl(ParamSet, SeedD, SeedZ, ipd).
+
+%% @doc Deterministically derive a keypair from two 32-byte seeds (d, z) per FIPS 203 Final.
+-spec keypair_from_seed_fips203(parameter_set(), <<_:256>>, <<_:256>>) ->
+  {public_key(), secret_key()}.
+keypair_from_seed_fips203(ParamSet, SeedD, SeedZ) ->
+  keypair_from_seed_impl(ParamSet, SeedD, SeedZ, final).
+
+-spec keypair_from_seed_impl(parameter_set(), <<_:256>>, <<_:256>>, ipd | final) ->
+  {public_key(), secret_key()}.
+keypair_from_seed_impl(ParamSet, SeedD, SeedZ, Mode) when
   is_binary(SeedD), byte_size(SeedD) =:= 32, is_binary(SeedZ), byte_size(SeedZ) =:= 32
 ->
   {K, Eta1, _, _, _, _, _, _} = params(ParamSet),
-  {EkPke, DkPke} = k_pke_keygen(K, Eta1, SeedD),
+  HashInput =
+    case Mode of
+      ipd -> SeedD;
+      final -> <<SeedD/binary, K:8>>
+    end,
+  {EkPke, DkPke} = k_pke_keygen_from_input(K, Eta1, HashInput),
   HEk = ecu_compat:hash(sha3_256, EkPke),
   Dk = <<DkPke/binary, EkPke/binary, HEk/binary, SeedZ/binary>>,
   {EkPke, Dk};
-keypair_from_seed(_, _, _) ->
+keypair_from_seed_impl(_, _, _, _) ->
   error(badarg).
 
 %% @doc Encapsulate against a public key, generating a shared secret and ciphertext.
@@ -166,9 +183,15 @@ parameter_set(_) ->
 %% K-PKE Layer (Internal Public Key Encryption)
 %% ===================================================================
 
+-ifdef(TEST).
 -spec k_pke_keygen(pos_integer(), pos_integer(), <<_:256>>) -> {binary(), binary()}.
 k_pke_keygen(K, Eta1, SeedD) ->
-  <<Rho:32/binary, Sigma:32/binary>> = ecu_compat:hash(sha3_512, SeedD),
+  k_pke_keygen_from_input(K, Eta1, SeedD).
+-endif.
+
+-spec k_pke_keygen_from_input(pos_integer(), pos_integer(), binary()) -> {binary(), binary()}.
+k_pke_keygen_from_input(K, Eta1, HashInput) ->
+  <<Rho:32/binary, Sigma:32/binary>> = ecu_compat:hash(sha3_512, HashInput),
   {S_vec, N1} = sample_poly_vector(K, Eta1, Sigma, 0),
   {E_vec, _N2} = sample_poly_vector(K, Eta1, Sigma, N1),
   S_hat = [ntt(S) || S <- S_vec],

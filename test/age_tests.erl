@@ -161,3 +161,113 @@ age_negative_tests_test() ->
   BadEmptyFinal =
     <<Header/binary, PayloadNonce:16/binary, C0/binary, T0:16/binary, C1/binary, T1:16/binary>>,
   ?assertEqual({error, empty_final_chunk}, ecu_age:decrypt([Id1], BadEmptyFinal)).
+
+%% ===================================================================
+%% Post-Quantum age (mlkem768x25519 / X-Wing) Tests
+%% ===================================================================
+
+age_pq_roundtrip_and_interop_test() ->
+  {Rec1, Id1} = ecu_age:generate_pq(),
+  {Rec2, Id2} = ecu_age:generate_pq(),
+  ?assertMatch(<<"age1pq1", _/binary>>, Rec1),
+  ?assertMatch(<<"AGE-SECRET-KEY-PQ-1", _/binary>>, Id1),
+
+  {ok, Seed1} = ecu_age:decode_pq_identity(Id1),
+  ?assertEqual({ok, {Rec1, Id1}}, ecu_age:pq_keypair_from_secret(Seed1)),
+
+  Payloads = [
+    <<>>,
+    <<"Post-quantum age with X-Wing + HPKE!">>,
+    binary:copy(<<16#5A>>, 65536),
+    binary:copy(<<16#A5>>, 150000)
+  ],
+
+  lists:foreach(
+    fun(PT) ->
+      {ok, CT} = ecu_age:encrypt([Rec1, Rec2], PT),
+      ?assertEqual({ok, PT}, ecu_age:decrypt([Id1], CT)),
+      ?assertEqual({ok, PT}, ecu_age:decrypt([Id2], CT)),
+
+      case ecu_age_nif:is_available() of
+        true ->
+          %% Erlang PQ encrypt -> Rust `age::pq` decrypt
+          ?assertEqual(PT, ecu_age_nif:decrypt([Id1], CT)),
+          ?assertEqual(PT, ecu_age_nif:decrypt([Id2], CT)),
+          %% Rust `age::pq` encrypt -> Erlang PQ decrypt
+          RustCT = ecu_age_nif:encrypt([Rec1, Rec2], PT),
+          ?assertEqual({ok, PT}, ecu_age:decrypt([Id1], RustCT)),
+          ?assertEqual({ok, PT}, ecu_age:decrypt([Id2], RustCT));
+        false ->
+          ok
+      end
+    end,
+    Payloads
+  ),
+
+  case ecu_age_nif:is_available() of
+    true ->
+      %% Rust-generated PQ keypair accepted by Erlang
+      {RustRec, RustId} = ecu_age_nif:generate_pq(),
+      {ok, RustCT2} = ecu_age:encrypt([RustRec], <<"cross-key">>),
+      ?assertEqual({ok, <<"cross-key">>}, ecu_age:decrypt([RustId], RustCT2));
+    false ->
+      ok
+  end.
+
+age_pq_negative_tests_test() ->
+  {PQRec1, PQId1} = ecu_age:generate_pq(),
+  {_PQRec2, PQId2} = ecu_age:generate_pq(),
+  {ClassicRec, ClassicId} = ecu_age:generate_x25519(),
+
+  %% Mixing PQ and classic recipients must be rejected
+  ?assertEqual(
+    {error, mixed_pq_and_classic_recipients},
+    ecu_age:encrypt([PQRec1, ClassicRec], <<"mix">>)
+  ),
+
+  %% Wrong PQ identity or classic identity cannot decrypt PQ file
+  {ok, PQCT} = ecu_age:encrypt([PQRec1], <<"pq secret">>),
+  ?assertEqual({error, no_matching_identity}, ecu_age:decrypt([PQId2], PQCT)),
+  ?assertEqual({error, no_matching_identity}, ecu_age:decrypt([ClassicId], PQCT)),
+
+  %% Invalid PQ recipient: low-order X25519 suffix, wrong length, bech32m, wrong HRP
+  {ok, ValidPQPK} = ecu_age:decode_pq_recipient(PQRec1),
+  <<EkM:1184/binary, _PkX:32/binary>> = ValidPQPK,
+  LowOrderPK = <<EkM:1184/binary, 1:8, 0:248>>,
+  ?assertEqual({error, invalid_key}, ecu_age:encode_pq_recipient(LowOrderPK)),
+  {ok, LowConv} = ecu_bech32:convert_bits(LowOrderPK, 8, 5, true),
+  {ok, LowAddr} = ecu_bech32:encode(<<"age1pq">>, LowConv, bech32),
+  ?assertEqual({error, invalid_key}, ecu_age:decode_pq_recipient(LowAddr)),
+  {ok, ShortPQConv} = ecu_bech32:convert_bits(<<EkM:1184/binary, 1:248>>, 8, 5, true),
+  {ok, ShortPQAddr} = ecu_bech32:encode(<<"age1pq">>, ShortPQConv, bech32),
+  ?assertEqual({error, invalid_key_length}, ecu_age:decode_pq_recipient(ShortPQAddr)),
+  {ok, ValidConv} = ecu_bech32:convert_bits(ValidPQPK, 8, 5, true),
+  {ok, Bech32mPQ} = ecu_bech32:encode(<<"age1pq">>, ValidConv, bech32m),
+  ?assertEqual({error, invalid_checksum_variant}, ecu_age:decode_pq_recipient(Bech32mPQ)),
+  ?assertEqual({error, invalid_hrp}, ecu_age:decode_pq_recipient(ClassicRec)),
+
+  %% Invalid PQ identity
+  ?assertEqual({error, invalid_hrp}, ecu_age:decode_pq_identity(ClassicId)),
+  {ok, IdConv} = ecu_bech32:convert_bits(<<1:256>>, 8, 5, true),
+  {ok, Bech32mPQId} = ecu_bech32:encode(<<"age-secret-key-pq-">>, IdConv, bech32m),
+  ?assertEqual({error, invalid_checksum_variant}, ecu_age:decode_pq_identity(Bech32mPQId)),
+
+  %% Non-contributory X25519 share in mlkem768x25519 stanza must fail as invalid_stanza
+  [HeaderLine, StanzaLine, BodyLine | _] = binary:split(PQCT, <<"\n">>, [global]),
+  <<"-> mlkem768x25519 ", EncB64/binary>> = StanzaLine,
+  <<CtM:1088/binary, _CtX:32/binary>> = base64:decode(EncB64, #{padding => false}),
+  BadEncB64 = base64:encode(<<CtM:1088/binary, 1:8, 0:248>>, #{padding => false}),
+  BadStanzaHeader = <<
+    HeaderLine/binary,
+    "\n",
+    "-> mlkem768x25519 ",
+    BadEncB64/binary,
+    "\n",
+    BodyLine/binary,
+    "\n",
+    "--- ",
+    (binary:copy(<<"A">>, 43))/binary,
+    "\n",
+    0:256
+  >>,
+  ?assertEqual({error, invalid_stanza}, ecu_age:decrypt([PQId1], BadStanzaHeader)).
