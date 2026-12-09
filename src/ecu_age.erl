@@ -555,7 +555,7 @@ xwing_keypair_from_seed(Seed) ->
 
 -spec xwing_encaps(<<_:9728>>) -> {ok, <<_:8960>>, <<_:256>>} | {error, atom()}.
 xwing_encaps(<<EkM:1184/binary, PkX:32/binary>>) ->
-  try ecu_ml_kem:encaps(EkM) of
+  try ecu_compat:mlkem_encaps(ml_kem_768, EkM) of
     {SsM, CtM} ->
       {CtX, EkX} = ecu_ecdh:keypair(x25519),
       case contributory_x25519(PkX, EkX) of
@@ -573,7 +573,7 @@ xwing_encaps(<<EkM:1184/binary, PkX:32/binary>>) ->
 xwing_decaps({DkM, SkX, PkX}, <<CtM:1088/binary, CtX:32/binary>>) ->
   case contributory_x25519(CtX, SkX) of
     {ok, SsX} ->
-      SsM = ecu_ml_kem:decaps(DkM, CtM),
+      SsM = ecu_compat:mlkem_decaps(ml_kem_768, DkM, CtM),
       {ok, xwing_combiner(SsM, SsX, CtX, PkX)};
     {error, _} ->
       {error, decap_error}

@@ -85,7 +85,8 @@ mldsa87_roundtrip_and_differential_test() ->
   test_roundtrip_and_differential(ml_dsa_87, mldsa87).
 
 test_roundtrip_and_differential(ParamSet, CryptoSet) ->
-  #{public := PK, secret := SK} = ecu_ml_dsa:keypair(ParamSet),
+  Seed = crypto:strong_rand_bytes(32),
+  #{public := PK, secret := SK} = ecu_ml_dsa:keypair_from_seed(ParamSet, Seed),
   Msg = <<"Differential test payload for ML-DSA roundtrip">>,
   %% 1. Pure-Erlang sign and verify
   Sig = ecu_ml_dsa:sign(Msg, SK),
@@ -100,6 +101,15 @@ test_roundtrip_and_differential(ParamSet, CryptoSet) ->
   %% 4. Bidirectional differential testing with OTP crypto when available (OTP 29+)
   case is_otp_mldsa_available(CryptoSet) of
     true ->
+      ?assertEqual({PK, SK}, crypto:generate_key(CryptoSet, [], SK)),
+      %% OTP 29.2 added {seed, Seed} derivation for ML-DSA
+      try erlang:apply(crypto, generate_key, [CryptoSet, [], {seed, Seed}]) of
+        OtpPair -> ?assertEqual({PK, SK}, OtpPair)
+      catch
+        error:badarg -> ok;
+        error:function_clause -> ok;
+        error:{error, _, _} -> ok
+      end,
       ?assert(crypto:verify(CryptoSet, none, Msg, Sig, PK)),
       ?assert(crypto:verify(CryptoSet, none, Msg, DetSig1, PK)),
       CryptoSig = crypto:sign(CryptoSet, none, Msg, SK),

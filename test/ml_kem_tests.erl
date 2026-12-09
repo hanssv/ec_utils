@@ -137,6 +137,25 @@ otp_differential_1024_test() ->
       ok
   end.
 
+otp_differential_fips203_seed_test() ->
+  lists:foreach(
+    fun({ParamSet, CryptoSet}) ->
+      case is_otp_mlkem_available(CryptoSet) of
+        true ->
+          D = crypto:strong_rand_bytes(32),
+          Z = crypto:strong_rand_bytes(32),
+          {PK, SK} = ecu_ml_kem:keypair_from_seed_fips203(ParamSet, D, Z),
+          {SS_otp, CT_otp} = crypto:encapsulate_key(CryptoSet, PK),
+          ?assertEqual(SS_otp, ecu_ml_kem:decaps(SK, CT_otp)),
+          {SS_ecu, CT_ecu} = ecu_ml_kem:encaps(PK),
+          ?assertEqual(SS_ecu, crypto:decapsulate_key(CryptoSet, SK, CT_ecu));
+        false ->
+          ok
+      end
+    end,
+    [{ml_kem_512, mlkem512}, {ml_kem_768, mlkem768}, {ml_kem_1024, mlkem1024}]
+  ).
+
 is_otp_mlkem_available(Alg) ->
   try
     crypto:generate_key(Alg, []),

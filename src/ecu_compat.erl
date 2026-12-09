@@ -31,6 +31,12 @@
   mod_pow/3,
   aead_encrypt/5,
   aead_decrypt/6,
+  mlkem_encaps/2,
+  mlkem_decaps/3,
+  mldsa_sign/2,
+  mldsa_verify/3,
+  slh_dsa_sign/3,
+  slh_dsa_verify/4,
   is_crypto_available/0,
   mode/0,
   set_mode/1
@@ -287,6 +293,99 @@ aead_decrypt(chacha20_poly1305, Key, Nonce, Ciphertext, AAD, Tag) ->
   end.
 -endif.
 
+-spec mlkem_encaps(ecu_ml_kem:parameter_set(), binary()) -> {<<_:256>>, binary()}.
+-ifdef(ECU_NO_CRYPTO).
+mlkem_encaps(_ParamSet, Ek) ->
+  ecu_ml_kem:encaps(Ek).
+-else.
+mlkem_encaps(ParamSet, Ek) ->
+  Alg = mlkem_crypto_alg(ParamSet),
+  case is_pq_available(kems, Alg) andalso erlang:function_exported(crypto, encapsulate_key, 2) of
+    true ->
+      erlang:apply(crypto, encapsulate_key, [Alg, Ek]);
+    false ->
+      ecu_ml_kem:encaps(Ek)
+  end.
+-endif.
+
+-spec mlkem_decaps(ecu_ml_kem:parameter_set(), binary(), binary()) -> <<_:256>>.
+-ifdef(ECU_NO_CRYPTO).
+mlkem_decaps(_ParamSet, Dk, CT) ->
+  ecu_ml_kem:decaps(Dk, CT).
+-else.
+mlkem_decaps(ParamSet, Dk, CT) ->
+  Alg = mlkem_crypto_alg(ParamSet),
+  case is_pq_available(kems, Alg) andalso erlang:function_exported(crypto, decapsulate_key, 3) of
+    true ->
+      erlang:apply(crypto, decapsulate_key, [Alg, Dk, CT]);
+    false ->
+      ecu_ml_kem:decaps(Dk, CT)
+  end.
+-endif.
+
+-spec mldsa_sign(binary(), binary()) -> binary().
+-ifdef(ECU_NO_CRYPTO).
+mldsa_sign(Msg, SK) ->
+  ecu_ml_dsa:sign(Msg, SK).
+-else.
+mldsa_sign(Msg, SK) ->
+  Alg = mldsa_crypto_alg_from_sk(SK),
+  case is_pq_available(public_keys, Alg) of
+    true ->
+      erlang:apply(crypto, sign, [Alg, none, Msg, SK]);
+    false ->
+      ecu_ml_dsa:sign(Msg, SK)
+  end.
+-endif.
+
+-spec mldsa_verify(binary(), binary(), binary()) -> boolean().
+-ifdef(ECU_NO_CRYPTO).
+mldsa_verify(Msg, Sig, PK) ->
+  ecu_ml_dsa:verify(Msg, Sig, PK).
+-else.
+mldsa_verify(Msg, Sig, PK) ->
+  try mldsa_crypto_alg_from_pk(PK) of
+    Alg ->
+      case is_pq_available(public_keys, Alg) of
+        true ->
+          erlang:apply(crypto, verify, [Alg, none, Msg, Sig, PK]);
+        false ->
+          ecu_ml_dsa:verify(Msg, Sig, PK)
+      end
+  catch
+    _:_ ->
+      false
+  end.
+-endif.
+
+-spec slh_dsa_sign(ecu_slh_dsa:parameter_set(), binary(), binary()) -> binary().
+-ifdef(ECU_NO_CRYPTO).
+slh_dsa_sign(ParamSet, Msg, SK) ->
+  ecu_slh_dsa:sign(ParamSet, Msg, SK).
+-else.
+slh_dsa_sign(ParamSet, Msg, SK) ->
+  case is_pq_available(public_keys, ParamSet) of
+    true ->
+      erlang:apply(crypto, sign, [ParamSet, none, Msg, SK]);
+    false ->
+      ecu_slh_dsa:sign(ParamSet, Msg, SK)
+  end.
+-endif.
+
+-spec slh_dsa_verify(ecu_slh_dsa:parameter_set(), binary(), binary(), binary()) -> boolean().
+-ifdef(ECU_NO_CRYPTO).
+slh_dsa_verify(ParamSet, Sig, Msg, PK) ->
+  ecu_slh_dsa:verify(ParamSet, Sig, Msg, PK).
+-else.
+slh_dsa_verify(ParamSet, Sig, Msg, PK) ->
+  case is_pq_available(public_keys, ParamSet) of
+    true ->
+      erlang:apply(crypto, verify, [ParamSet, none, Msg, Sig, PK]);
+    false ->
+      ecu_slh_dsa:verify(ParamSet, Sig, Msg, PK)
+  end.
+-endif.
+
 %%%===================================================================
 %%% Internal functions
 %%%===================================================================
@@ -350,6 +449,48 @@ to_integer(I) when is_integer(I) -> I;
 to_integer(B) when is_binary(B) -> binary:decode_unsigned(B).
 
 -ifndef(ECU_NO_CRYPTO).
+-spec is_pq_available(kems | public_keys, atom()) -> boolean().
+is_pq_available(Type, Alg) ->
+  case is_crypto_available() of
+    false ->
+      false;
+    true ->
+      Key = {?MODULE, pq_avail, Type, Alg},
+      case persistent_term:get(Key, undefined) of
+        undefined ->
+          Avail =
+            try
+              lists:member(Alg, crypto:supports(Type))
+            catch
+              _:_ -> false
+            end,
+          persistent_term:put(Key, Avail),
+          Avail;
+        Avail ->
+          Avail
+      end
+  end.
+
+-spec mlkem_crypto_alg(ecu_ml_kem:parameter_set()) -> mlkem512 | mlkem768 | mlkem1024.
+mlkem_crypto_alg(ml_kem_512) -> mlkem512;
+mlkem_crypto_alg(mlkem512) -> mlkem512;
+mlkem_crypto_alg(ml_kem_768) -> mlkem768;
+mlkem_crypto_alg(mlkem768) -> mlkem768;
+mlkem_crypto_alg(ml_kem_1024) -> mlkem1024;
+mlkem_crypto_alg(mlkem1024) -> mlkem1024.
+
+-spec mldsa_crypto_alg_from_sk(binary()) -> mldsa44 | mldsa65 | mldsa87.
+mldsa_crypto_alg_from_sk(SK) when byte_size(SK) =:= 2560 -> mldsa44;
+mldsa_crypto_alg_from_sk(SK) when byte_size(SK) =:= 4032 -> mldsa65;
+mldsa_crypto_alg_from_sk(SK) when byte_size(SK) =:= 4896 -> mldsa87;
+mldsa_crypto_alg_from_sk(_) -> error(badarg).
+
+-spec mldsa_crypto_alg_from_pk(binary()) -> mldsa44 | mldsa65 | mldsa87.
+mldsa_crypto_alg_from_pk(PK) when byte_size(PK) =:= 1312 -> mldsa44;
+mldsa_crypto_alg_from_pk(PK) when byte_size(PK) =:= 1952 -> mldsa65;
+mldsa_crypto_alg_from_pk(PK) when byte_size(PK) =:= 2592 -> mldsa87;
+mldsa_crypto_alg_from_pk(_) -> error(badarg).
+
 -spec to_binary(binary() | iolist()) -> binary().
 to_binary(Bin) when is_binary(Bin) -> Bin;
 to_binary(List) when is_list(List) -> iolist_to_binary(List).

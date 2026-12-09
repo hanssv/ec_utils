@@ -1109,6 +1109,15 @@ the library incorporates key algorithmic optimizations:
 | **chacha20-poly1305 decrypt (1 KiB)** | 1.12 µs | **50.2 µs** | 44.8× | — | — |
 | **chacha20-poly1305 encrypt (64 KiB)** | 37.8 µs | **3.01 ms** | 79.5× | — | — |
 | **chacha20-poly1305 decrypt (64 KiB)** | 37.0 µs | **2.94 ms** | 79.4× | — | — |
+| **ml-kem-768 keypair** | 41.8 µs | **1.24 ms** | 29.7× | — | — |
+| **ml-kem-768 encaps** | 37.0 µs | **1.35 ms** | 36.6× | — | — |
+| **ml-kem-768 decaps** | 110 µs | **1.82 ms** | 16.6× | — | — |
+| **ml-dsa-65 keypair (seed)** | 121 µs | **3.08 ms** | 25.5× | — | — |
+| **ml-dsa-65 sign** | 752 µs | **17.2 ms** | 22.9× | — | — |
+| **ml-dsa-65 verify** | 122 µs | **2.90 ms** | 23.8× | — | — |
+| **slh-dsa-sha2-128f keypair** | 416 µs | **14.9 ms** | 35.9× | — | — |
+| **slh-dsa-sha2-128f sign** | 9.67 ms | **347 ms** | 35.8× | — | — |
+| **slh-dsa-sha2-128f verify** | 578 µs | **20.4 ms** | 35.3× | — | — |
 
 *Notes:*
 - *Pure Erlang point addition is faster than `enacl` because calling the NIF incurs marshalling and point decompression overhead.*
