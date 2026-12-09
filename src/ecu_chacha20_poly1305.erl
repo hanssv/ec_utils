@@ -15,7 +15,8 @@
   decrypt/5,
   chacha20_block/3,
   chacha20_xor/4,
-  poly1305/2
+  poly1305/2,
+  ct_eq/2
 ]).
 
 -define(MASK32, 16#FFFFFFFF).
@@ -248,6 +249,7 @@ pad16(Len) ->
     R -> binary:copy(<<0>>, 16 - R)
   end.
 
+%% @doc Compares two binaries in constant time.
 -spec ct_eq(binary(), binary()) -> boolean().
 ct_eq(A, B) when byte_size(A) =:= byte_size(B) ->
   ct_eq_loop(A, B, 0) =:= 0;

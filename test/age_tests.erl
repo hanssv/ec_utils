@@ -121,4 +121,43 @@ age_negative_tests_test() ->
   ?assertEqual({error, invalid_key}, ecu_age:decode_recipient(ZeroAddr)),
   {ok, Conv1} = ecu_bech32:convert_bits(<<1:256>>, 8, 5, true),
   {ok, Bech32mAddr} = ecu_bech32:encode(<<"age">>, Conv1, bech32m),
-  ?assertEqual({error, invalid_checksum_variant}, ecu_age:decode_recipient(Bech32mAddr)).
+  ?assertEqual({error, invalid_checksum_variant}, ecu_age:decode_recipient(Bech32mAddr)),
+
+  %% Invalid Bech32 identities (wrong HRP, bech32m variant, wrong length)
+  ?assertEqual({error, invalid_hrp}, ecu_age:decode_identity(Rec1)),
+  {ok, Bech32mId} = ecu_bech32:encode(<<"age-secret-key-">>, Conv1, bech32m),
+  ?assertEqual({error, invalid_checksum_variant}, ecu_age:decode_identity(Bech32mId)),
+  {ok, ShortConv} = ecu_bech32:convert_bits(<<1:248>>, 8, 5, true),
+  {ok, ShortId} = ecu_bech32:encode(<<"age-secret-key-">>, ShortConv, bech32),
+  ?assertEqual({error, invalid_key_length}, ecu_age:decode_identity(ShortId)),
+
+  %% Multi-chunk STREAM ending with an empty final chunk must be rejected
+  {ok, RecPriv} = ecu_age:decode_identity(Id1),
+  RecPub = ecu_ecdh:x25519(RecPriv, <<9:8, 0:248>>),
+  {EphPub, EphPriv} = ecu_ecdh:keypair(x25519),
+  Shared = ecu_ecdh:compute_key(x25519, RecPub, EphPriv),
+  FileKey = <<16#01:128>>,
+  WrapKey = ecu_compat:hkdf(
+    sha256, Shared, <<EphPub:32/binary, RecPub:32/binary>>, <<"age-encryption.org/v1/X25519">>, 32
+  ),
+  {WCT, WTag} = ecu_compat:aead_encrypt(chacha20_poly1305, WrapKey, <<0:96>>, FileKey, <<>>),
+  Stanza = <<
+    "-> X25519 ",
+    (base64:encode(EphPub, #{padding => false}))/binary,
+    "\n",
+    (base64:encode(<<WCT:16/binary, WTag:16/binary>>, #{padding => false}))/binary,
+    "\n"
+  >>,
+  HeaderNoMac = <<"age-encryption.org/v1\n", Stanza/binary, "---">>,
+  MacKey = ecu_compat:hkdf(sha256, FileKey, <<>>, <<"header">>, 32),
+  Mac = ecu_compat:mac(hmac, sha256, MacKey, HeaderNoMac),
+  Header = <<HeaderNoMac/binary, " ", (base64:encode(Mac, #{padding => false}))/binary, "\n">>,
+  PayloadNonce = <<0:128>>,
+  PayloadKey = ecu_compat:hkdf(sha256, FileKey, PayloadNonce, <<"payload">>, 32),
+  {C0, T0} = ecu_compat:aead_encrypt(
+    chacha20_poly1305, PayloadKey, <<0:88, 0:8>>, binary:copy(<<0>>, 65536), <<>>
+  ),
+  {C1, T1} = ecu_compat:aead_encrypt(chacha20_poly1305, PayloadKey, <<1:88, 1:8>>, <<>>, <<>>),
+  BadEmptyFinal =
+    <<Header/binary, PayloadNonce:16/binary, C0/binary, T0:16/binary, C1/binary, T1:16/binary>>,
+  ?assertEqual({error, empty_final_chunk}, ecu_age:decrypt([Id1], BadEmptyFinal)).

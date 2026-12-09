@@ -173,7 +173,7 @@ decrypt(Identities, Ciphertext) when is_list(Identities), is_binary(Ciphertext) 
             {ok, FileKey} ->
               MacKey = ecu_compat:hkdf(sha256, FileKey, <<>>, <<"header">>, 32),
               ExpectedMac = ecu_compat:mac(hmac, sha256, MacKey, HeaderNoMac),
-              case ct_eq(MacTag, ExpectedMac) of
+              case ecu_chacha20_poly1305:ct_eq(MacTag, ExpectedMac) of
                 true ->
                   case RestPayload of
                     <<PayloadNonce:16/binary, StreamCT/binary>> ->
@@ -440,15 +440,3 @@ b64_decode_unpadded(B64) when is_binary(B64) ->
     _ ->
       error
   end.
-
--spec ct_eq(binary(), binary()) -> boolean().
-ct_eq(A, B) when byte_size(A) =:= byte_size(B) ->
-  ct_eq_loop(A, B, 0) =:= 0;
-ct_eq(_, _) ->
-  false.
-
--spec ct_eq_loop(binary(), binary(), non_neg_integer()) -> non_neg_integer().
-ct_eq_loop(<<>>, <<>>, Acc) ->
-  Acc;
-ct_eq_loop(<<X:8, R1/binary>>, <<Y:8, R2/binary>>, Acc) ->
-  ct_eq_loop(R1, R2, Acc bor (X bxor Y)).
