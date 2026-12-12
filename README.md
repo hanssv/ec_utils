@@ -354,6 +354,22 @@ Pure-Erlang `age` v1 hybrid encryption supporting both classical X25519 (`age1..
 {ok, <<"PQ secret payload">>} = ecu_age:decrypt([PqIdentity], PqCiphertext).
 ```
 
+### NIST P-256 / P-384 & RFC 10042 Hybrid Key Exchange
+
+Pure-Erlang NIST P-256 (`secp256r1`) and P-384 (`secp384r1`) curve arithmetic (`ecu_p256`, `ecu_p384`, `ecu_ecdh`) with SEC1 compressed & uncompressed point encoding, plus RFC 10042 SSH/TLS post-quantum hybrid KEX (`ecu_rfc10042`: `mlkem768nistp256-sha256`, `mlkem1024nistp384-sha384`, `mlkem768x25519-sha256`):
+
+```erlang
+{PubA, PrivA} = ecu_p256:keypair(),
+{PubB, PrivB} = ecu_p256:keypair(),
+{ok, SS} = ecu_p256:ecdh(PrivA, PubB),
+{ok, SS} = ecu_p256:ecdh(PrivB, ecu_p256:compress(ecu_p256:decompress(PubA))),
+
+%% RFC 10042 Hybrid KEX (ML-KEM-1024 + P-384 + SHA-384)
+{ok, QC, ClientState} = ecu_rfc10042:client_init('mlkem1024nistp384-sha384'),
+{ok, QS, ServerSS} = ecu_rfc10042:server_exchange('mlkem1024nistp384-sha384', QC),
+{ok, ServerSS} = ecu_rfc10042:client_finish(ClientState, QS).
+```
+
 ### Quantum-Resistant Key Encapsulation (ML-KEM / FIPS 203) & Hybrid Key Exchange
 
 Pure-Erlang implementation of the NIST Post-Quantum Cryptography Standard FIPS 203 (ML-KEM-512, ML-KEM-768, ML-KEM-1024), plus hybrid classical/post-quantum key exchange combining X25519 with ML-KEM-768:
@@ -1118,6 +1134,16 @@ the library incorporates key algorithmic optimizations:
 | **slh-dsa-sha2-128f keypair** | 416 µs | **14.9 ms** | 35.9× | — | — |
 | **slh-dsa-sha2-128f sign** | 9.67 ms | **347 ms** | 35.8× | — | — |
 | **slh-dsa-sha2-128f verify** | 578 µs | **20.4 ms** | 35.3× | — | — |
+| **p256 keypair** | 20.3 µs | **156 µs** | 7.71× | — | — |
+| **p384 keypair** | 126 µs | **475 µs** | 3.76× | — | — |
+| **p256 ecdh** | 53.4 µs | **459 µs** | 8.60× | — | — |
+| **p384 ecdh** | 231 µs | **1.39 ms** | 6.04× | — | — |
+| **rfc10042 mlkem768nistp256 server** | 112 µs | **693 µs** | 6.21× | — | — |
+| **rfc10042 mlkem768nistp256 client** | 163 µs | **568 µs** | 3.49× | — | — |
+| **rfc10042 mlkem1024nistp384 server** | 408 µs | **2.06 ms** | 5.04× | — | — |
+| **rfc10042 mlkem1024nistp384 client** | 381 µs | **1.60 ms** | 4.19× | — | — |
+| **rfc10042 mlkem768x25519 server** | 133 µs | **1.16 ms** | 8.70× | — | — |
+| **rfc10042 mlkem768x25519 client** | 171 µs | **698 µs** | 4.07× | — | — |
 
 *Notes:*
 - *Pure Erlang point addition is faster than `enacl` because calling the NIF incurs marshalling and point decompression overhead.*
@@ -1177,6 +1203,7 @@ See [ROADMAP.md](ROADMAP.md) for details on completed milestones and planned cry
 - **Schnorr Adaptor Signatures**: BIP-340 Scriptless Scripts (`pre_sign`, `pre_verify`, `adapt`, `extract`) `[Completed]`.
 - **Ristretto255 (RFC 9496)**: Prime-order Curve25519 group (`encode`, `decode`, `from_uniform_bytes`, `hash_from_bytes`, group arithmetic) `[Completed]`.
 - **`age` v1 & Post-Quantum File Encryption**: Pure-Erlang `age-encryption.org/v1` (`ecu_age` + `ecu_chacha20_poly1305`) with X25519 and Post-Quantum `mlkem768x25519` (X-Wing + HPKE Base Mode) recipients and 64 KiB STREAM AEAD `[Completed]`.
+- **NIST P-256 / P-384 & RFC 10042 Hybrid KEX**: Pure-Erlang `secp256r1` (`ecu_p256`) and `secp384r1` (`ecu_p384`) ECDH with compressed/uncompressed SEC1 points, plus RFC 10042 `mlkem768nistp256-sha256`, `mlkem1024nistp384-sha384`, and `mlkem768x25519-sha256` (`ecu_rfc10042`) `[Completed]`.
 
 Security Considerations & Limitations
 -------------------------------------

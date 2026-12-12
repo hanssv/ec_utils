@@ -34,10 +34,18 @@
 ).
 -define(A24_448, 39081).
 
--type curve() :: x25519 | x448 | secp256k1.
--type privkey() :: <<_:256>> | <<_:448>>.
+-type curve() :: x25519 | x448 | secp256k1 | p256 | secp256r1 | p384 | secp384r1.
+-type privkey() :: <<_:256>> | <<_:384>> | <<_:448>>.
 -type pubkey() ::
-  <<_:256>> | <<_:448>> | <<_:520>> | ecu_secp256k1:pt_compressed() | ecu_secp256k1:pt_affine().
+  <<_:256>>
+  | <<_:264>>
+  | <<_:392>>
+  | <<_:448>>
+  | <<_:520>>
+  | <<_:776>>
+  | ecu_secp256k1:pt_compressed()
+  | ecu_secp256k1:pt_affine()
+  | ecu_nist_ec:pt_affine().
 
 -type hybrid_scheme() :: x25519_mlkem768.
 
@@ -47,7 +55,9 @@
 -spec keypair
   (x25519) -> {<<_:256>>, <<_:256>>};
   (x448) -> {<<_:448>>, <<_:448>>};
-  (secp256k1) -> {ecu_secp256k1:pt_compressed(), <<_:256>>}.
+  (secp256k1) -> {ecu_secp256k1:pt_compressed(), <<_:256>>};
+  (p256 | secp256r1) -> {<<_:520>>, <<_:256>>};
+  (p384 | secp384r1) -> {<<_:776>>, <<_:384>>}.
 keypair(x25519) ->
   Priv = ecu_compat:strong_rand_bytes(32),
   keypair_from_seed(x25519, Priv);
@@ -57,13 +67,23 @@ keypair(x448) ->
 keypair(secp256k1) ->
   PrivInt = rnd_secp256k1_scalar(),
   Priv = <<PrivInt:256>>,
-  {ecu_ecdsa:private_to_public(secp256k1, Priv), Priv}.
+  {ecu_ecdsa:private_to_public(secp256k1, Priv), Priv};
+keypair(p256) ->
+  ecu_p256:keypair();
+keypair(secp256r1) ->
+  ecu_p256:keypair();
+keypair(p384) ->
+  ecu_p384:keypair();
+keypair(secp384r1) ->
+  ecu_p384:keypair().
 
 %% @doc Deterministically derives a keypair from a seed.
 -spec keypair_from_seed
   (x25519, binary()) -> {<<_:256>>, <<_:256>>};
   (x448, binary()) -> {<<_:448>>, <<_:448>>};
-  (secp256k1, binary()) -> {ecu_secp256k1:pt_compressed(), <<_:256>>}.
+  (secp256k1, binary()) -> {ecu_secp256k1:pt_compressed(), <<_:256>>};
+  (p256 | secp256r1, binary()) -> {<<_:520>>, <<_:256>>};
+  (p384 | secp384r1, binary()) -> {<<_:776>>, <<_:384>>}.
 keypair_from_seed(x25519, Seed = <<_:32/bytes>>) ->
   Clamped = clamp(x25519, Seed),
   Pub = x25519(Clamped, <<9:256/little>>),
@@ -81,6 +101,16 @@ keypair_from_seed(secp256k1, Seed = <<_:32/bytes>>) ->
     end,
   Priv = <<PrivInt:256>>,
   {ecu_ecdsa:private_to_public(secp256k1, Priv), Priv};
+keypair_from_seed(Curve, Seed = <<_:32/bytes>>) when Curve =:= p256; Curve =:= secp256r1 ->
+  case ecu_p256:keypair_from_secret(Seed) of
+    {ok, Pair} -> Pair;
+    {error, _} -> error(badarg)
+  end;
+keypair_from_seed(Curve, Seed = <<_:48/bytes>>) when Curve =:= p384; Curve =:= secp384r1 ->
+  case ecu_p384:keypair_from_secret(Seed) of
+    {ok, Pair} -> Pair;
+    {error, _} -> error(badarg)
+  end;
 keypair_from_seed(_, _) ->
   error(badarg).
 
@@ -120,6 +150,26 @@ compute_key(secp256k1, PeerPub, <<PrivInt:256>>) when PrivInt >= 1, PrivInt < ?N
   case ecu_secp256k1:scalar_mul(PrivInt, Pt) of
     {0, 0} -> error(point_at_infinity);
     {SX, _SY} -> <<SX:256>>
+  end;
+compute_key(Curve, PeerPub, MyPriv = <<_:32/bytes>>) when Curve =:= p256; Curve =:= secp256r1 ->
+  PeerBin =
+    case PeerPub of
+      {_, _} -> ecu_p256:encode(PeerPub, uncompressed);
+      Bin when is_binary(Bin) -> Bin
+    end,
+  case ecu_p256:ecdh(MyPriv, PeerBin) of
+    {ok, Secret} -> Secret;
+    {error, _} -> error(badarg)
+  end;
+compute_key(Curve, PeerPub, MyPriv = <<_:48/bytes>>) when Curve =:= p384; Curve =:= secp384r1 ->
+  PeerBin =
+    case PeerPub of
+      {_, _} -> ecu_p384:encode(PeerPub, uncompressed);
+      Bin when is_binary(Bin) -> Bin
+    end,
+  case ecu_p384:ecdh(MyPriv, PeerBin) of
+    {ok, Secret} -> Secret;
+    {error, _} -> error(badarg)
   end;
 compute_key(_, _, _) ->
   error(badarg).
