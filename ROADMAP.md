@@ -416,4 +416,34 @@ This document outlines planned enhancements, cryptographic extensions, and archi
   - Rust reference test oracle (`crates/age_nif` & `test/ecu_age_nif.erl`) wrapping `age` (`0.13.0`) for bidirectional interoperability fuzzing and benchmarking.
   - Comprehensive EUnit tests (`age_tests.erl`), QuickCheck properties (`age_eqc.erl`), and benchmarks (`bench/ecu_bench_suites.erl`).
 
+---
+
+## 29. NIST P-256 (`secp256r1`), P-384 (`secp384r1`) & RFC 10042 Hybrid KEX `[Completed]`
+
+- **Standard**: SEC 2 / FIPS 186-5 (`secp256r1`, `secp384r1`) & [RFC 10042](https://www.rfc-editor.org/rfc/rfc10042) (Post-Quantum Hybrid Key Exchange for SSH).
+- **Goal**: Provide pure-Erlang NIST prime curves (`P-256`, `P-384`) with SEC1 compressed/uncompressed encoding and RFC 10042 post-quantum hybrid KEX parity with OTP 29.2.
+- **Features**:
+  - `ecu_p256` & `ecu_p384`: Jacobian coordinates ($a = -3$), `scalar_mul/2`, `scalar_mul_base/1`, SEC1 compressed/uncompressed encode & decode, strict on-curve / range / infinity validation.
+  - `ecu_ecdh`: `p256` / `secp256r1` and `p384` / `secp384r1` ECDH keygen and shared secret computation.
+  - `ecu_rfc10042`: `mlkem768nistp256-sha256`, `mlkem1024nistp384-sha384`, and `mlkem768x25519-sha256` hybrid KEX.
+
+---
+
+## 30. FIPS 203 Final Default & `ecu_compat` PQ Wiring
+
+- **Goal**: Switch `ecu_ml_kem:keypair/1` to FIPS 203 Final (`G(d || k)`), and wire `ecu_ml_kem`, `ecu_ml_dsa`, and `ecu_slh_dsa` through `ecu_compat` (preserving `-DECU_NO_CRYPTO` pure-Erlang fallback).
+
+---
+
+## 31. Pure-Erlang AES-GCM (`ecu_aes_gcm`)
+
+- **Standard**: NIST SP 800-38D (AES-128/256-GCM).
+- **Goal**: Add pure-Erlang AES-GCM with `ecu_compat` AEAD dispatch and OTP `crypto` differential verification.
+
+---
+
+## 32. Full ML-DSA ACVP KAT Verification
+
+- **Goal**: Upgrade `test/ml_dsa_tests.erl` ACVP KeyGen tests to assert full `PK`/`SK` KAT vectors (not only the 32-byte `Rho` prefix) across OTP 28, OTP 29, and `-DECU_NO_CRYPTO`.
+
 
