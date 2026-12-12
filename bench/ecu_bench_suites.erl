@@ -43,6 +43,7 @@ list_suites() ->
     adaptor,
     ristretto255,
     age,
+    nist_ec,
     chacha20_poly1305
   ].
 
@@ -107,7 +108,8 @@ all_benchmarks() ->
     adaptor_benchmarks(),
     ristretto255_benchmarks(),
     age_benchmarks(),
-    chacha20_poly1305_benchmarks()
+    chacha20_poly1305_benchmarks(),
+    nist_ec_benchmarks()
   ]).
 
 %% ===================================================================
@@ -3083,6 +3085,228 @@ chacha20_poly1305_benchmarks() ->
           end
         }
       ];
+    _ ->
+      []
+  end.
+
+%% ===================================================================
+%% NIST P-256 / P-384 & RFC 10042 Hybrid KEX
+%% ===================================================================
+
+nist_ec_benchmarks() ->
+  P256Loaded = code:ensure_loaded(ecu_p256),
+  P384Loaded = code:ensure_loaded(ecu_p384),
+  RfcLoaded = code:ensure_loaded(ecu_rfc10042),
+  case {P256Loaded, P384Loaded, RfcLoaded} of
+    {{module, ecu_p256}, {module, ecu_p384}, {module, ecu_rfc10042}} ->
+      Priv256A = <<16#1111111111111111111111111111111111111111111111111111111111111111:256>>,
+      Priv256B = <<16#2222222222222222222222222222222222222222222222222222222222222222:256>>,
+      {ok, {Pub256B, Priv256B}} = ecu_p256:keypair_from_secret(Priv256B),
+
+      Priv384A = <<
+        16#111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111:384
+      >>,
+      Priv384B = <<
+        16#222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222:384
+      >>,
+      {ok, {Pub384B, Priv384B}} = ecu_p384:keypair_from_secret(Priv384B),
+
+      KemD = <<1:256>>,
+      KemZ = <<2:256>>,
+      {ok, QC256, St256} = ecu_rfc10042:client_init(
+        'mlkem768nistp256-sha256', {KemD, KemZ, Priv256A}
+      ),
+      {ok, QS256, _} = ecu_rfc10042:server_exchange('mlkem768nistp256-sha256', QC256, Priv256B),
+
+      {ok, QC384, St384} = ecu_rfc10042:client_init(
+        'mlkem1024nistp384-sha384', {KemD, KemZ, Priv384A}
+      ),
+      {ok, QS384, _} = ecu_rfc10042:server_exchange('mlkem1024nistp384-sha384', QC384, Priv384B),
+
+      {ok, QCX, StX} = ecu_rfc10042:client_init(
+        'mlkem768x25519-sha256', {KemD, KemZ, Priv256A}
+      ),
+      {ok, QSX, _} = ecu_rfc10042:server_exchange('mlkem768x25519-sha256', QCX, Priv256B),
+
+      Base = [
+        #{
+          id => p256_keypair_pure,
+          name => <<"NIST P-256 Keypair (Pure Erlang)">>,
+          group => nist_ec,
+          run => fun() -> ecu_p256:keypair_from_secret(Priv256A) end
+        },
+        #{
+          id => p256_keypair_otp,
+          name => <<"NIST P-256 Keypair (OTP crypto)">>,
+          group => nist_ec,
+          run => fun() -> crypto:generate_key(ecdh, secp256r1, Priv256A) end
+        },
+        #{
+          id => p384_keypair_pure,
+          name => <<"NIST P-384 Keypair (Pure Erlang)">>,
+          group => nist_ec,
+          run => fun() -> ecu_p384:keypair_from_secret(Priv384A) end
+        },
+        #{
+          id => p384_keypair_otp,
+          name => <<"NIST P-384 Keypair (OTP crypto)">>,
+          group => nist_ec,
+          run => fun() -> crypto:generate_key(ecdh, secp384r1, Priv384A) end
+        },
+        #{
+          id => p256_ecdh_pure,
+          name => <<"NIST P-256 ECDH (Pure Erlang)">>,
+          group => nist_ec,
+          run => fun() -> ecu_p256:ecdh(Priv256A, Pub256B) end
+        },
+        #{
+          id => p256_ecdh_otp,
+          name => <<"NIST P-256 ECDH (OTP crypto)">>,
+          group => nist_ec,
+          run => fun() -> crypto:compute_key(ecdh, Pub256B, Priv256A, secp256r1) end
+        },
+        #{
+          id => p384_ecdh_pure,
+          name => <<"NIST P-384 ECDH (Pure Erlang)">>,
+          group => nist_ec,
+          run => fun() -> ecu_p384:ecdh(Priv384A, Pub384B) end
+        },
+        #{
+          id => p384_ecdh_otp,
+          name => <<"NIST P-384 ECDH (OTP crypto)">>,
+          group => nist_ec,
+          run => fun() -> crypto:compute_key(ecdh, Pub384B, Priv384A, secp384r1) end
+        },
+        #{
+          id => rfc10042_p256_server,
+          name => <<"RFC 10042 mlkem768nistp256 Server">>,
+          group => nist_ec,
+          run => fun() -> ecu_rfc10042:server_exchange('mlkem768nistp256-sha256', QC256, Priv256B) end
+        },
+        #{
+          id => rfc10042_p256_client,
+          name => <<"RFC 10042 mlkem768nistp256 Client">>,
+          group => nist_ec,
+          run => fun() -> ecu_rfc10042:client_finish(St256, QS256) end
+        },
+        #{
+          id => rfc10042_p384_server,
+          name => <<"RFC 10042 mlkem1024nistp384 Server">>,
+          group => nist_ec,
+          run => fun() -> ecu_rfc10042:server_exchange('mlkem1024nistp384-sha384', QC384, Priv384B) end
+        },
+        #{
+          id => rfc10042_p384_client,
+          name => <<"RFC 10042 mlkem1024nistp384 Client">>,
+          group => nist_ec,
+          run => fun() -> ecu_rfc10042:client_finish(St384, QS384) end
+        },
+        #{
+          id => rfc10042_x25519_server,
+          name => <<"RFC 10042 mlkem768x25519 Server">>,
+          group => nist_ec,
+          run => fun() -> ecu_rfc10042:server_exchange('mlkem768x25519-sha256', QCX, Priv256B) end
+        },
+        #{
+          id => rfc10042_x25519_client,
+          name => <<"RFC 10042 mlkem768x25519 Client">>,
+          group => nist_ec,
+          run => fun() -> ecu_rfc10042:client_finish(StX, QSX) end
+        }
+      ],
+      OtpRfcBenches =
+        case
+          erlang:function_exported(crypto, encapsulate_key, 2) andalso
+            try
+              Kems = crypto:supports(kems),
+              lists:member(mlkem768, Kems) andalso lists:member(mlkem1024, Kems)
+            catch
+              _:_ -> false
+            end
+        of
+          true ->
+            <<Ek768:1184/binary, QCP256:65/binary>> = QC256,
+            <<Ct768:1088/binary, QSP256:65/binary>> = QS256,
+            {_, Dk768} = ecu_ml_kem:keypair_from_seed_fips203(ml_kem_768, KemD, KemZ),
+
+            <<Ek1024:1568/binary, QCP384:97/binary>> = QC384,
+            <<Ct1024:1568/binary, QSP384:97/binary>> = QS384,
+            {_, Dk1024} = ecu_ml_kem:keypair_from_seed_fips203(ml_kem_1024, KemD, KemZ),
+
+            <<EkX:1184/binary, QCXPub:32/binary>> = QCX,
+            <<CtX:1088/binary, QSXPub:32/binary>> = QSX,
+            {_, XPrivA} = ecu_ecdh:keypair_from_seed(x25519, Priv256A),
+            {_, XPrivB} = ecu_ecdh:keypair_from_seed(x25519, Priv256B),
+
+            [
+              #{
+                id => rfc10042_p256_server_otp,
+                name => <<"RFC 10042 mlkem768nistp256 Server (OTP crypto)">>,
+                group => nist_ec,
+                run => fun() ->
+                  {KPq, _Ct} = erlang:apply(crypto, encapsulate_key, [mlkem768, Ek768]),
+                  {_Pub, _} = crypto:generate_key(ecdh, secp256r1, Priv256B),
+                  KCl = crypto:compute_key(ecdh, QCP256, Priv256B, secp256r1),
+                  crypto:hash(sha256, <<KPq/binary, KCl/binary>>)
+                end
+              },
+              #{
+                id => rfc10042_p256_client_otp,
+                name => <<"RFC 10042 mlkem768nistp256 Client (OTP crypto)">>,
+                group => nist_ec,
+                run => fun() ->
+                  KPq = erlang:apply(crypto, decapsulate_key, [mlkem768, Dk768, Ct768]),
+                  KCl = crypto:compute_key(ecdh, QSP256, Priv256A, secp256r1),
+                  crypto:hash(sha256, <<KPq/binary, KCl/binary>>)
+                end
+              },
+              #{
+                id => rfc10042_p384_server_otp,
+                name => <<"RFC 10042 mlkem1024nistp384 Server (OTP crypto)">>,
+                group => nist_ec,
+                run => fun() ->
+                  {KPq, _Ct} = erlang:apply(crypto, encapsulate_key, [mlkem1024, Ek1024]),
+                  {_Pub, _} = crypto:generate_key(ecdh, secp384r1, Priv384B),
+                  KCl = crypto:compute_key(ecdh, QCP384, Priv384B, secp384r1),
+                  crypto:hash(sha384, <<KPq/binary, KCl/binary>>)
+                end
+              },
+              #{
+                id => rfc10042_p384_client_otp,
+                name => <<"RFC 10042 mlkem1024nistp384 Client (OTP crypto)">>,
+                group => nist_ec,
+                run => fun() ->
+                  KPq = erlang:apply(crypto, decapsulate_key, [mlkem1024, Dk1024, Ct1024]),
+                  KCl = crypto:compute_key(ecdh, QSP384, Priv384A, secp384r1),
+                  crypto:hash(sha384, <<KPq/binary, KCl/binary>>)
+                end
+              },
+              #{
+                id => rfc10042_x25519_server_otp,
+                name => <<"RFC 10042 mlkem768x25519 Server (OTP crypto)">>,
+                group => nist_ec,
+                run => fun() ->
+                  {KPq, _Ct} = erlang:apply(crypto, encapsulate_key, [mlkem768, EkX]),
+                  {_Pub, _} = crypto:generate_key(ecdh, x25519, XPrivB),
+                  KCl = crypto:compute_key(ecdh, QCXPub, XPrivB, x25519),
+                  crypto:hash(sha256, <<KPq/binary, KCl/binary>>)
+                end
+              },
+              #{
+                id => rfc10042_x25519_client_otp,
+                name => <<"RFC 10042 mlkem768x25519 Client (OTP crypto)">>,
+                group => nist_ec,
+                run => fun() ->
+                  KPq = erlang:apply(crypto, decapsulate_key, [mlkem768, Dk768, CtX]),
+                  KCl = crypto:compute_key(ecdh, QSXPub, XPrivA, x25519),
+                  crypto:hash(sha256, <<KPq/binary, KCl/binary>>)
+                end
+              }
+            ];
+          false ->
+            []
+        end,
+      Base ++ OtpRfcBenches;
     _ ->
       []
   end.
