@@ -118,3 +118,11 @@ test_cross_sign_verify(Alg) ->
       PureDetSig = ecu_slh_dsa:sign_deterministic(Alg, Msg, PureSK),
       ?assert(ecu_slh_dsa:verify(Alg, PureDetSig, Msg, PurePK))
   end.
+
+slh_dsa_invalid_pk_verify_test() ->
+  #{public := PK, secret := SK} = ecu_slh_dsa:keypair(slh_dsa_sha2_128f),
+  Msg = <<"Invalid PK verify test">>,
+  Sig = ecu_slh_dsa:sign(slh_dsa_sha2_128f, Msg, SK),
+  ?assertNot(ecu_slh_dsa:verify(slh_dsa_sha2_128f, Sig, Msg, <<"short_pk">>)),
+  ?assertNot(ecu_slh_dsa:verify(slh_dsa_sha2_128f, <<"short_sig">>, Msg, PK)),
+  ?assertNot(apply(ecu_slh_dsa, verify, [slh_dsa_sha2_128f, Sig, Msg, bad_non_binary])).

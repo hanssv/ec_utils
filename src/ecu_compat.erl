@@ -352,7 +352,11 @@ mldsa_verify(Msg, Sig, PK) ->
     Alg ->
       case is_pq_available(public_keys, Alg) of
         true ->
-          erlang:apply(crypto, verify, [Alg, none, Msg, Sig, PK]);
+          try
+            erlang:apply(crypto, verify, [Alg, none, Msg, Sig, PK])
+          catch
+            _:_ -> false
+          end;
         false ->
           ecu_ml_dsa:verify_pure(Msg, Sig, PK)
       end
@@ -381,13 +385,21 @@ slh_dsa_sign(ParamSet, Msg, SK) ->
 slh_dsa_verify(ParamSet, Sig, Msg, PK) ->
   ecu_slh_dsa:verify_pure(ParamSet, Sig, Msg, PK).
 -else.
-slh_dsa_verify(ParamSet, Sig, Msg, PK) ->
+slh_dsa_verify(ParamSet, Sig, Msg, PK) when
+  is_atom(ParamSet), is_binary(Sig), is_binary(Msg), is_binary(PK)
+->
   case is_pq_available(public_keys, ParamSet) of
     true ->
-      erlang:apply(crypto, verify, [ParamSet, none, Msg, Sig, PK]);
+      try
+        erlang:apply(crypto, verify, [ParamSet, none, Msg, Sig, PK])
+      catch
+        _:_ -> false
+      end;
     false ->
       ecu_slh_dsa:verify_pure(ParamSet, Sig, Msg, PK)
-  end.
+  end;
+slh_dsa_verify(_, _, _, _) ->
+  false.
 -endif.
 
 %%%===================================================================
