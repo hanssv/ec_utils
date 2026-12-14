@@ -30,10 +30,12 @@
   keypair_from_seed/2,
   sign/2,
   sign/3,
+  sign_pure/2,
   sign_deterministic/2,
   sign_deterministic/3,
   verify/3,
   verify/4,
+  verify_pure/3,
   parameter_set/1
 ]).
 
@@ -124,9 +126,20 @@ keypair_from_seed(_, _) ->
 
 %% @doc Signs a message using randomized signing (FIPS 204 Algorithm 2).
 %% Infers parameter set from secret key size with default empty context.
+%% Dispatches through `ecu_compat' when OTP `crypto' supports ML-DSA.
 -spec sign(binary(), secret_key()) -> signature().
 sign(Msg, SecretKey) when is_binary(Msg), is_binary(SecretKey) ->
-  sign(Msg, SecretKey, #{}).
+  ecu_compat:mldsa_sign(Msg, SecretKey);
+sign(_, _) ->
+  error(badarg).
+
+%% @doc Pure-Erlang randomized signing without `ecu_compat' dispatch.
+-spec sign_pure(binary(), secret_key()) -> signature().
+sign_pure(Msg, SecretKey) when is_binary(Msg), is_binary(SecretKey) ->
+  Set = parameter_set_from_sk(SecretKey),
+  sign_internal(Set, Msg, SecretKey, #{});
+sign_pure(_, _) ->
+  error(badarg).
 
 %% @doc Signs a message with explicit parameter set or options / context.
 -spec sign(
@@ -134,12 +147,22 @@ sign(Msg, SecretKey) when is_binary(Msg), is_binary(SecretKey) ->
 ) ->
   signature().
 sign(Set, Msg, SecretKey) when is_atom(Set), is_binary(Msg), is_binary(SecretKey) ->
-  sign_internal(canonical_set(Set), Msg, SecretKey, #{});
+  case canonical_set(Set) =:= parameter_set_from_sk(SecretKey) of
+    true -> ecu_compat:mldsa_sign(Msg, SecretKey);
+    false -> error(badarg)
+  end;
+sign(Msg, SecretKey, <<>>) when is_binary(Msg), is_binary(SecretKey) ->
+  ecu_compat:mldsa_sign(Msg, SecretKey);
 sign(Msg, SecretKey, Context) when is_binary(Msg), is_binary(SecretKey), is_binary(Context) ->
   sign(Msg, SecretKey, #{context => Context});
 sign(Msg, SecretKey, Opts) when is_binary(Msg), is_binary(SecretKey), is_map(Opts) ->
-  Set = parameter_set_from_sk(SecretKey),
-  sign_internal(Set, Msg, SecretKey, Opts);
+  case maps:size(Opts) =:= 0 of
+    true ->
+      ecu_compat:mldsa_sign(Msg, SecretKey);
+    false ->
+      Set = parameter_set_from_sk(SecretKey),
+      sign_internal(Set, Msg, SecretKey, Opts)
+  end;
 sign(_, _, _) ->
   error(badarg).
 
@@ -159,12 +182,22 @@ sign_deterministic(_, _, _) ->
   error(badarg).
 
 %% @doc Verifies an ML-DSA signature over a message with empty context (FIPS 204 Algorithm 3).
+%% Dispatches through `ecu_compat' when OTP `crypto' supports ML-DSA.
 -spec verify(binary(), signature(), public_key()) -> boolean().
 verify(Msg, Signature, PublicKey) when
   is_binary(Msg), is_binary(Signature), is_binary(PublicKey)
 ->
-  verify(Msg, Signature, PublicKey, <<>>);
+  ecu_compat:mldsa_verify(Msg, Signature, PublicKey);
 verify(_, _, _) ->
+  false.
+
+%% @doc Pure-Erlang verification without `ecu_compat' dispatch.
+-spec verify_pure(binary(), signature(), public_key()) -> boolean().
+verify_pure(Msg, Signature, PublicKey) when
+  is_binary(Msg), is_binary(Signature), is_binary(PublicKey)
+->
+  verify(Msg, Signature, PublicKey, <<>>);
+verify_pure(_, _, _) ->
   false.
 
 %% @doc Verifies an ML-DSA signature with explicit parameter set or context binary.
@@ -175,7 +208,12 @@ verify(_, _, _) ->
 verify(Set, Msg, Signature, PublicKey) when
   is_atom(Set), is_binary(Msg), is_binary(Signature), is_binary(PublicKey)
 ->
-  verify_with_set(canonical_set(Set), Msg, Signature, PublicKey, <<>>);
+  try parameter_set_from_pk(PublicKey) =:= canonical_set(Set) of
+    true -> ecu_compat:mldsa_verify(Msg, Signature, PublicKey);
+    false -> false
+  catch
+    _:_ -> false
+  end;
 verify(Msg, Signature, PublicKey, Context) when
   is_binary(Msg), is_binary(Signature), is_binary(PublicKey), is_binary(Context)
 ->

@@ -45,12 +45,14 @@
   sign/2,
   sign/3,
   sign/4,
+  sign_pure/3,
   sign_deterministic/2,
   sign_deterministic/3,
   sign_deterministic/4,
   verify/3,
   verify/4,
   verify/5,
+  verify_pure/4,
   parameter_set/1
 ]).
 
@@ -390,9 +392,18 @@ sign(Msg, #{param := ParamSet, secret := SK}) ->
 
 -spec sign(parameter_set(), binary(), binary()) -> binary().
 sign(ParamSet, Msg, SK) when is_atom(ParamSet), is_binary(Msg), is_binary(SK) ->
-  sign(ParamSet, Msg, SK, <<>>).
+  ecu_compat:slh_dsa_sign(ParamSet, Msg, SK).
+
+-spec sign_pure(parameter_set(), binary(), binary()) -> binary().
+sign_pure(ParamSet, Msg, SK) when is_atom(ParamSet), is_binary(Msg), is_binary(SK) ->
+  #slh_params{n = N} = Params = parameter_set(ParamSet),
+  AddRnd = ecu_compat:strong_rand_bytes(N),
+  Mprime = <<0:8, 0:8, Msg/binary>>,
+  slh_sign_internal(Mprime, SK, AddRnd, Params).
 
 -spec sign(parameter_set(), binary(), binary(), binary()) -> binary().
+sign(ParamSet, Msg, SK, <<>>) when is_atom(ParamSet), is_binary(Msg), is_binary(SK) ->
+  ecu_compat:slh_dsa_sign(ParamSet, Msg, SK);
 sign(ParamSet, Msg, SK, Ctx) when
   is_atom(ParamSet), is_binary(Msg), is_binary(SK), is_binary(Ctx)
 ->
@@ -467,9 +478,30 @@ verify(Sig, Msg, #{param := ParamSet, public := PK}) ->
 
 -spec verify(parameter_set(), binary(), binary(), binary()) -> boolean().
 verify(ParamSet, Sig, Msg, PK) ->
-  verify(ParamSet, Sig, Msg, PK, <<>>).
+  ecu_compat:slh_dsa_verify(ParamSet, Sig, Msg, PK).
+
+-spec verify_pure(parameter_set(), binary(), binary(), binary()) -> boolean().
+verify_pure(ParamSet, Sig, Msg, PK) when
+  is_atom(ParamSet), is_binary(Sig), is_binary(Msg), is_binary(PK)
+->
+  try parameter_set(ParamSet) of
+    #slh_params{sig_bytes = SigLen, pk_bytes = PKLen} = Params ->
+      case byte_size(PK) =:= PKLen andalso byte_size(Sig) =:= SigLen of
+        true -> slh_verify_internal(<<0:8, 0:8, Msg/binary>>, Sig, PK, Params);
+        false -> false
+      end
+  catch
+    _:_ ->
+      false
+  end;
+verify_pure(_, _, _, _) ->
+  false.
 
 -spec verify(parameter_set(), binary(), binary(), binary(), binary()) -> boolean().
+verify(ParamSet, Sig, Msg, PK, <<>>) when
+  is_atom(ParamSet), is_binary(Sig), is_binary(Msg), is_binary(PK)
+->
+  ecu_compat:slh_dsa_verify(ParamSet, Sig, Msg, PK);
 verify(ParamSet, Sig, Msg, PK, Ctx) when
   is_atom(ParamSet), is_binary(Sig), is_binary(Msg), is_binary(PK), is_binary(Ctx)
 ->

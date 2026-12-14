@@ -296,22 +296,26 @@ aead_decrypt(chacha20_poly1305, Key, Nonce, Ciphertext, AAD, Tag) ->
 -spec mlkem_encaps(ecu_ml_kem:parameter_set(), binary()) -> {<<_:256>>, binary()}.
 -ifdef(ECU_NO_CRYPTO).
 mlkem_encaps(_ParamSet, Ek) ->
-  ecu_ml_kem:encaps(Ek).
+  ecu_ml_kem:encaps_pure(Ek).
 -else.
 mlkem_encaps(ParamSet, Ek) ->
   Alg = mlkem_crypto_alg(ParamSet),
   case is_pq_available(kems, Alg) andalso erlang:function_exported(crypto, encapsulate_key, 2) of
     true ->
-      erlang:apply(crypto, encapsulate_key, [Alg, Ek]);
+      try
+        erlang:apply(crypto, encapsulate_key, [Alg, Ek])
+      catch
+        error:_ -> error(invalid_public_key)
+      end;
     false ->
-      ecu_ml_kem:encaps(Ek)
+      ecu_ml_kem:encaps_pure(Ek)
   end.
 -endif.
 
 -spec mlkem_decaps(ecu_ml_kem:parameter_set(), binary(), binary()) -> <<_:256>>.
 -ifdef(ECU_NO_CRYPTO).
 mlkem_decaps(_ParamSet, Dk, CT) ->
-  ecu_ml_kem:decaps(Dk, CT).
+  ecu_ml_kem:decaps_pure(Dk, CT).
 -else.
 mlkem_decaps(ParamSet, Dk, CT) ->
   Alg = mlkem_crypto_alg(ParamSet),
@@ -319,14 +323,14 @@ mlkem_decaps(ParamSet, Dk, CT) ->
     true ->
       erlang:apply(crypto, decapsulate_key, [Alg, Dk, CT]);
     false ->
-      ecu_ml_kem:decaps(Dk, CT)
+      ecu_ml_kem:decaps_pure(Dk, CT)
   end.
 -endif.
 
 -spec mldsa_sign(binary(), binary()) -> binary().
 -ifdef(ECU_NO_CRYPTO).
 mldsa_sign(Msg, SK) ->
-  ecu_ml_dsa:sign(Msg, SK).
+  ecu_ml_dsa:sign_pure(Msg, SK).
 -else.
 mldsa_sign(Msg, SK) ->
   Alg = mldsa_crypto_alg_from_sk(SK),
@@ -334,14 +338,14 @@ mldsa_sign(Msg, SK) ->
     true ->
       erlang:apply(crypto, sign, [Alg, none, Msg, SK]);
     false ->
-      ecu_ml_dsa:sign(Msg, SK)
+      ecu_ml_dsa:sign_pure(Msg, SK)
   end.
 -endif.
 
 -spec mldsa_verify(binary(), binary(), binary()) -> boolean().
 -ifdef(ECU_NO_CRYPTO).
 mldsa_verify(Msg, Sig, PK) ->
-  ecu_ml_dsa:verify(Msg, Sig, PK).
+  ecu_ml_dsa:verify_pure(Msg, Sig, PK).
 -else.
 mldsa_verify(Msg, Sig, PK) ->
   try mldsa_crypto_alg_from_pk(PK) of
@@ -350,7 +354,7 @@ mldsa_verify(Msg, Sig, PK) ->
         true ->
           erlang:apply(crypto, verify, [Alg, none, Msg, Sig, PK]);
         false ->
-          ecu_ml_dsa:verify(Msg, Sig, PK)
+          ecu_ml_dsa:verify_pure(Msg, Sig, PK)
       end
   catch
     _:_ ->
@@ -361,28 +365,28 @@ mldsa_verify(Msg, Sig, PK) ->
 -spec slh_dsa_sign(ecu_slh_dsa:parameter_set(), binary(), binary()) -> binary().
 -ifdef(ECU_NO_CRYPTO).
 slh_dsa_sign(ParamSet, Msg, SK) ->
-  ecu_slh_dsa:sign(ParamSet, Msg, SK).
+  ecu_slh_dsa:sign_pure(ParamSet, Msg, SK).
 -else.
 slh_dsa_sign(ParamSet, Msg, SK) ->
   case is_pq_available(public_keys, ParamSet) of
     true ->
       erlang:apply(crypto, sign, [ParamSet, none, Msg, SK]);
     false ->
-      ecu_slh_dsa:sign(ParamSet, Msg, SK)
+      ecu_slh_dsa:sign_pure(ParamSet, Msg, SK)
   end.
 -endif.
 
 -spec slh_dsa_verify(ecu_slh_dsa:parameter_set(), binary(), binary(), binary()) -> boolean().
 -ifdef(ECU_NO_CRYPTO).
 slh_dsa_verify(ParamSet, Sig, Msg, PK) ->
-  ecu_slh_dsa:verify(ParamSet, Sig, Msg, PK).
+  ecu_slh_dsa:verify_pure(ParamSet, Sig, Msg, PK).
 -else.
 slh_dsa_verify(ParamSet, Sig, Msg, PK) ->
   case is_pq_available(public_keys, ParamSet) of
     true ->
       erlang:apply(crypto, verify, [ParamSet, none, Msg, Sig, PK]);
     false ->
-      ecu_slh_dsa:verify(ParamSet, Sig, Msg, PK)
+      ecu_slh_dsa:verify_pure(ParamSet, Sig, Msg, PK)
   end.
 -endif.
 

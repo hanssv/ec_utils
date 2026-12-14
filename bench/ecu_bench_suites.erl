@@ -376,7 +376,7 @@ ml_kem_benchmarks() ->
       id => ml_kem_512_decaps,
       name => <<"ML-KEM-512 Decaps">>,
       group => ml_kem,
-      run => {fun({SK, CT}) -> ecu_ml_kem:decaps(SK, CT) end, {SK512, CT512}}
+      run => {fun({SK, CT}) -> ecu_ml_kem:decaps_pure(SK, CT) end, {SK512, CT512}}
     },
     #{
       id => ml_kem_768_keypair,
@@ -394,7 +394,7 @@ ml_kem_benchmarks() ->
       id => ml_kem_768_decaps,
       name => <<"ML-KEM-768 Decaps">>,
       group => ml_kem,
-      run => {fun({SK, CT}) -> ecu_ml_kem:decaps(SK, CT) end, {SK768, CT768}}
+      run => {fun({SK, CT}) -> ecu_ml_kem:decaps_pure(SK, CT) end, {SK768, CT768}}
     },
     #{
       id => ml_kem_1024_keypair,
@@ -412,7 +412,7 @@ ml_kem_benchmarks() ->
       id => ml_kem_1024_decaps,
       name => <<"ML-KEM-1024 Decaps">>,
       group => ml_kem,
-      run => {fun({SK, CT}) -> ecu_ml_kem:decaps(SK, CT) end, {SK1024, CT1024}}
+      run => {fun({SK, CT}) -> ecu_ml_kem:decaps_pure(SK, CT) end, {SK1024, CT1024}}
     }
   ] ++
     case
@@ -488,7 +488,7 @@ ml_dsa_benchmarks() ->
       id => ml_dsa_44_verify,
       name => <<"ML-DSA-44 Verify">>,
       group => ml_dsa,
-      run => {fun({M, Sig, PK}) -> ecu_ml_dsa:verify(M, Sig, PK) end, {Msg, Sig44, PK44}}
+      run => {fun({M, Sig, PK}) -> ecu_ml_dsa:verify_pure(M, Sig, PK) end, {Msg, Sig44, PK44}}
     },
     #{
       id => ml_dsa_65_keypair,
@@ -506,7 +506,7 @@ ml_dsa_benchmarks() ->
       id => ml_dsa_65_verify,
       name => <<"ML-DSA-65 Verify">>,
       group => ml_dsa,
-      run => {fun({M, Sig, PK}) -> ecu_ml_dsa:verify(M, Sig, PK) end, {Msg, Sig65, PK65}}
+      run => {fun({M, Sig, PK}) -> ecu_ml_dsa:verify_pure(M, Sig, PK) end, {Msg, Sig65, PK65}}
     },
     #{
       id => ml_dsa_87_keypair,
@@ -524,7 +524,7 @@ ml_dsa_benchmarks() ->
       id => ml_dsa_87_verify,
       name => <<"ML-DSA-87 Verify">>,
       group => ml_dsa,
-      run => {fun({M, Sig, PK}) -> ecu_ml_dsa:verify(M, Sig, PK) end, {Msg, Sig87, PK87}}
+      run => {fun({M, Sig, PK}) -> ecu_ml_dsa:verify_pure(M, Sig, PK) end, {Msg, Sig87, PK87}}
     }
   ] ++
     case
@@ -617,7 +617,7 @@ slh_dsa_benchmarks() ->
           group => slh_dsa,
           run =>
             {
-              fun({M, Sig, PK}) -> ecu_slh_dsa:verify(slh_dsa_sha2_128f, Sig, M, PK) end,
+              fun({M, Sig, PK}) -> ecu_slh_dsa:verify_pure(slh_dsa_sha2_128f, Sig, M, PK) end,
               {Msg, Sig_sha2, PK_sha2}
             }
         }

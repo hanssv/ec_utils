@@ -23,18 +23,26 @@ acvp_mldsa44_keygen_test() ->
   #{public := PK, secret := SK} = ecu_ml_dsa:keypair_from_seed(ml_dsa_44, Seed),
   ?assertEqual(1312, byte_size(PK)),
   ?assertEqual(2560, byte_size(SK)),
-  %% Verify expected Rho prefix
+  %% Verify expected Rho prefix and full PK/SK SHA-256 KATs (FIPS 204 Final)
   ExpectedRho = binary:decode_hex(
     <<"0B89806F0EEC39F2891116152ED4319D4260DFB8AC0710765BD497E6E1DE1778">>
   ),
   <<Rho:32/binary, _/binary>> = PK,
   ?assertEqual(ExpectedRho, Rho),
-  %% Cross-verify with OTP 29 crypto if available
+  ?assertEqual(
+    binary:decode_hex(<<"838B88B6AC41E2C60698173E08CA173D0B0D2839205806E56A8A3D53195F3A03">>),
+    ecu_compat:hash(sha256, PK)
+  ),
+  ?assertEqual(
+    binary:decode_hex(<<"1C911D163CD0A5563E06F22403F7E16334FEE17C2ABB66F11DDF39CA6307EC58">>),
+    ecu_compat:hash(sha256, SK)
+  ),
   Msg = <<"ML-DSA-44 ACVP KeyGen verification message">>,
-  Sig = ecu_ml_dsa:sign(Msg, SK),
+  Sig = ecu_ml_dsa:sign_pure(Msg, SK),
+  ?assert(ecu_ml_dsa:verify_pure(Msg, Sig, PK)),
   case is_otp_mldsa_available(mldsa44) of
     true -> ?assert(crypto:verify(mldsa44, none, Msg, Sig, PK));
-    false -> ?assert(ecu_ml_dsa:verify(Msg, Sig, PK))
+    false -> ok
   end.
 
 acvp_mldsa65_keygen_test() ->
@@ -47,11 +55,20 @@ acvp_mldsa65_keygen_test() ->
   ),
   <<Rho:32/binary, _/binary>> = PK,
   ?assertEqual(ExpectedRho, Rho),
+  ?assertEqual(
+    binary:decode_hex(<<"B1A7D0D2F0D7A04B9D5FFCCD9BD578864DAB4A01CDD7F70A05CD1F4F0672E43A">>),
+    ecu_compat:hash(sha256, PK)
+  ),
+  ?assertEqual(
+    binary:decode_hex(<<"56C53AC82FBFF7D81B7A8CFBBC73011CECCAD677E16DC53F2ECE66D49AA11EDD">>),
+    ecu_compat:hash(sha256, SK)
+  ),
   Msg = <<"ML-DSA-65 ACVP KeyGen verification message">>,
-  Sig = ecu_ml_dsa:sign(Msg, SK),
+  Sig = ecu_ml_dsa:sign_pure(Msg, SK),
+  ?assert(ecu_ml_dsa:verify_pure(Msg, Sig, PK)),
   case is_otp_mldsa_available(mldsa65) of
     true -> ?assert(crypto:verify(mldsa65, none, Msg, Sig, PK));
-    false -> ?assert(ecu_ml_dsa:verify(Msg, Sig, PK))
+    false -> ok
   end.
 
 acvp_mldsa87_keygen_test() ->
@@ -64,11 +81,20 @@ acvp_mldsa87_keygen_test() ->
   ),
   <<Rho:32/binary, _/binary>> = PK,
   ?assertEqual(ExpectedRho, Rho),
+  ?assertEqual(
+    binary:decode_hex(<<"33F49649F05EC2FC3B050007B18ADE043BBC8D1C0DED03A269D540486DAAA5F4">>),
+    ecu_compat:hash(sha256, PK)
+  ),
+  ?assertEqual(
+    binary:decode_hex(<<"C64E15742F27D7D8E2832F7D55A5C014F2C9536082F3A3181CFC6246908DD649">>),
+    ecu_compat:hash(sha256, SK)
+  ),
   Msg = <<"ML-DSA-87 ACVP KeyGen verification message">>,
-  Sig = ecu_ml_dsa:sign(Msg, SK),
+  Sig = ecu_ml_dsa:sign_pure(Msg, SK),
+  ?assert(ecu_ml_dsa:verify_pure(Msg, Sig, PK)),
   case is_otp_mldsa_available(mldsa87) of
     true -> ?assert(crypto:verify(mldsa87, none, Msg, Sig, PK));
-    false -> ?assert(ecu_ml_dsa:verify(Msg, Sig, PK))
+    false -> ok
   end.
 
 %% ===================================================================

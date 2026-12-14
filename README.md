@@ -1191,7 +1191,7 @@ Roadmap
 -------
 
 See [ROADMAP.md](ROADMAP.md) for details on completed milestones and planned cryptographic extensions, including:
-- **Quantum-Resistant Cryptography**: ML-KEM (FIPS 203), ML-DSA (FIPS 204), and SLH-DSA (FIPS 205) `[Completed]`.
+- **Quantum-Resistant Cryptography**: ML-KEM (FIPS 203 Final `keypair/1` + IPD `keypair_from_seed/3`), ML-DSA (FIPS 204), and SLH-DSA (FIPS 205), with transparent OTP 29+ `crypto` dispatch via `ecu_compat` and pure-Erlang `*_pure` fallbacks `[Completed]`.
 - **Multi-Party & Threshold Signatures**: FROST (RFC 9591 on Ed25519, Ed448, secp256k1, BIP-340) and MuSig2 (BIP-327) `[Completed]`.
 - **Hash-to-Curve & Verifiable Random Functions**: RFC 9380 curve hashing & RFC 9381 ECVRF on Ed25519 and secp256k1 `[Completed]`.
 - **HD Wallets & Mnemonics**: BIP-32, SLIP-0010, AEX-10, and BIP-39 `[Completed]`.
