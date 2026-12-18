@@ -45,12 +45,14 @@
   sign/2,
   sign/3,
   sign/4,
+  sign_pure/3,
   sign_deterministic/2,
   sign_deterministic/3,
   sign_deterministic/4,
   verify/3,
   verify/4,
   verify/5,
+  verify_pure/4,
   parameter_set/1
 ]).
 
@@ -390,12 +392,22 @@ sign(Msg, #{param := ParamSet, secret := SK}) ->
 
 -spec sign(parameter_set(), binary(), binary()) -> binary().
 sign(ParamSet, Msg, SK) when is_atom(ParamSet), is_binary(Msg), is_binary(SK) ->
-  sign(ParamSet, Msg, SK, <<>>).
+  ecu_compat:slh_dsa_sign(ParamSet, Msg, SK).
+
+-spec sign_pure(parameter_set(), binary(), binary()) -> binary().
+sign_pure(ParamSet, Msg, SK) when is_atom(ParamSet), is_binary(Msg), is_binary(SK) ->
+  sign_pure_ctx(ParamSet, Msg, SK, <<>>).
 
 -spec sign(parameter_set(), binary(), binary(), binary()) -> binary().
+sign(ParamSet, Msg, SK, <<>>) when is_atom(ParamSet), is_binary(Msg), is_binary(SK) ->
+  ecu_compat:slh_dsa_sign(ParamSet, Msg, SK);
 sign(ParamSet, Msg, SK, Ctx) when
   is_atom(ParamSet), is_binary(Msg), is_binary(SK), is_binary(Ctx)
 ->
+  sign_pure_ctx(ParamSet, Msg, SK, Ctx).
+
+-spec sign_pure_ctx(parameter_set(), binary(), binary(), binary()) -> binary().
+sign_pure_ctx(ParamSet, Msg, SK, Ctx) ->
   #slh_params{n = N} = Params = parameter_set(ParamSet),
   if
     byte_size(Ctx) > 255 ->
@@ -467,10 +479,22 @@ verify(Sig, Msg, #{param := ParamSet, public := PK}) ->
 
 -spec verify(parameter_set(), binary(), binary(), binary()) -> boolean().
 verify(ParamSet, Sig, Msg, PK) ->
-  verify(ParamSet, Sig, Msg, PK, <<>>).
+  ecu_compat:slh_dsa_verify(ParamSet, Sig, Msg, PK).
+
+-spec verify_pure(parameter_set(), binary(), binary(), binary()) -> boolean().
+verify_pure(ParamSet, Sig, Msg, PK) ->
+  verify_pure_ctx(ParamSet, Sig, Msg, PK, <<>>).
 
 -spec verify(parameter_set(), binary(), binary(), binary(), binary()) -> boolean().
-verify(ParamSet, Sig, Msg, PK, Ctx) when
+verify(ParamSet, Sig, Msg, PK, <<>>) when
+  is_atom(ParamSet), is_binary(Sig), is_binary(Msg), is_binary(PK)
+->
+  ecu_compat:slh_dsa_verify(ParamSet, Sig, Msg, PK);
+verify(ParamSet, Sig, Msg, PK, Ctx) ->
+  verify_pure_ctx(ParamSet, Sig, Msg, PK, Ctx).
+
+-spec verify_pure_ctx(parameter_set(), binary(), binary(), binary(), binary()) -> boolean().
+verify_pure_ctx(ParamSet, Sig, Msg, PK, Ctx) when
   is_atom(ParamSet), is_binary(Sig), is_binary(Msg), is_binary(PK), is_binary(Ctx)
 ->
   try parameter_set(ParamSet) of
@@ -490,7 +514,7 @@ verify(ParamSet, Sig, Msg, PK, Ctx) when
     _:_ ->
       false
   end;
-verify(_, _, _, _, _) ->
+verify_pure_ctx(_, _, _, _, _) ->
   false.
 
 -spec slh_verify_internal(binary(), binary(), binary(), slh_params()) -> boolean().

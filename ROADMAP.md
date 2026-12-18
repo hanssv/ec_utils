@@ -429,7 +429,7 @@ This document outlines planned enhancements, cryptographic extensions, and archi
 
 ---
 
-## 30. FIPS 203 Final Default & `ecu_compat` PQ Wiring
+## 30. FIPS 203 Final Default & `ecu_compat` PQ Wiring `[Completed]`
 
 - **Goal**: Switch `ecu_ml_kem:keypair/1` to FIPS 203 Final (`G(d || k)`), and wire `ecu_ml_kem`, `ecu_ml_dsa`, and `ecu_slh_dsa` through `ecu_compat` (preserving `-DECU_NO_CRYPTO` pure-Erlang fallback).
 
@@ -442,7 +442,7 @@ This document outlines planned enhancements, cryptographic extensions, and archi
 
 ---
 
-## 32. Full ML-DSA ACVP KAT Verification
+## 32. Full ML-DSA ACVP KAT Verification `[Completed]`
 
 - **Goal**: Upgrade `test/ml_dsa_tests.erl` ACVP KeyGen tests to assert full `PK`/`SK` KAT vectors (not only the 32-byte `Rho` prefix) across OTP 28, OTP 29, and `-DECU_NO_CRYPTO`.
 

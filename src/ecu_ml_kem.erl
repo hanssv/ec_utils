@@ -27,7 +27,9 @@
   keypair_from_seed_fips203/3,
   encaps/1,
   encaps/2,
+  encaps_pure/1,
   decaps/2,
+  decaps_pure/2,
   parameter_set/1
 ]).
 
@@ -75,7 +77,7 @@
 keypair(ParamSet) ->
   SeedD = ecu_compat:strong_rand_bytes(32),
   SeedZ = ecu_compat:strong_rand_bytes(32),
-  keypair_from_seed(ParamSet, SeedD, SeedZ).
+  keypair_from_seed_fips203(ParamSet, SeedD, SeedZ).
 
 %% @doc Deterministically derive a keypair from two 32-byte seeds (d, z) per FIPS 203 IPD.
 -spec keypair_from_seed(parameter_set(), <<_:256>>, <<_:256>>) -> {public_key(), secret_key()}.
@@ -107,8 +109,17 @@ keypair_from_seed_impl(_, _, _, _) ->
   error(badarg).
 
 %% @doc Encapsulate against a public key, generating a shared secret and ciphertext.
+%% Dispatches through `ecu_compat' when OTP `crypto' supports ML-KEM.
 -spec encaps(public_key()) -> {shared_secret(), ciphertext()}.
-encaps(PublicKey) ->
+encaps(PublicKey) when is_binary(PublicKey) ->
+  ParamSet = parameter_set(PublicKey),
+  ecu_compat:mlkem_encaps(ParamSet, PublicKey);
+encaps(_) ->
+  error(badarg).
+
+%% @doc Pure-Erlang ML-KEM encapsulation without `ecu_compat' dispatch.
+-spec encaps_pure(public_key()) -> {shared_secret(), ciphertext()}.
+encaps_pure(PublicKey) ->
   SeedM = ecu_compat:strong_rand_bytes(32),
   encaps(PublicKey, SeedM).
 
@@ -139,9 +150,22 @@ encaps(_, _) ->
   error(badarg).
 
 %% @doc Decapsulate a ciphertext with the secret key, recovering the shared secret.
-%% If the ciphertext is invalid or tampered, returns a pseudorandom key (implicit rejection).
+%% Dispatches through `ecu_compat' when OTP `crypto' supports ML-KEM.
 -spec decaps(secret_key(), ciphertext()) -> shared_secret().
 decaps(SecretKey, Ciphertext) when is_binary(SecretKey), is_binary(Ciphertext) ->
+  ParamSet = parameter_set_from_sk(SecretKey),
+  {_K, _Eta1, _Eta2, _Du, _Dv, _EkLen, CtLen, DkLen} = params(ParamSet),
+  case byte_size(SecretKey) =:= DkLen andalso byte_size(Ciphertext) =:= CtLen of
+    true -> ecu_compat:mlkem_decaps(ParamSet, SecretKey, Ciphertext);
+    false -> error(badarg)
+  end;
+decaps(_, _) ->
+  error(badarg).
+
+%% @doc Pure-Erlang ML-KEM decapsulation without `ecu_compat' dispatch.
+%% If the ciphertext is invalid or tampered, returns a pseudorandom key (implicit rejection).
+-spec decaps_pure(secret_key(), ciphertext()) -> shared_secret().
+decaps_pure(SecretKey, Ciphertext) when is_binary(SecretKey), is_binary(Ciphertext) ->
   ParamSet = parameter_set_from_sk(SecretKey),
   {K, Eta1, Eta2, Du, Dv, EkLen, CtLen, DkLen} = params(ParamSet),
   case byte_size(SecretKey) =:= DkLen andalso byte_size(Ciphertext) =:= CtLen of
@@ -164,7 +188,7 @@ decaps(SecretKey, Ciphertext) when is_binary(SecretKey), is_binary(Ciphertext) -
     false ->
       error(badarg)
   end;
-decaps(_, _) ->
+decaps_pure(_, _) ->
   error(badarg).
 
 %% @doc Determine parameter set from public key byte size.
