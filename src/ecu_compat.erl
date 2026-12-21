@@ -250,46 +250,72 @@ mod_pow(A, B, P) ->
 -endif.
 
 -spec aead_encrypt(
-  chacha20_poly1305,
-  <<_:256>>,
-  <<_:96>>,
+  chacha20_poly1305 | aes_128_gcm | aes_256_gcm,
+  binary(),
+  binary(),
   binary(),
   binary()
 ) -> {binary(), <<_:128>>}.
 -ifdef(ECU_NO_CRYPTO).
 aead_encrypt(chacha20_poly1305, Key, Nonce, Plaintext, AAD) ->
-  ecu_chacha20_poly1305:encrypt(Key, Nonce, Plaintext, AAD).
+  ecu_chacha20_poly1305:encrypt(Key, Nonce, Plaintext, AAD);
+aead_encrypt(aes_128_gcm, Key, Nonce, Plaintext, AAD) when byte_size(Key) =:= 16 ->
+  ecu_aes_gcm:encrypt(Key, Nonce, Plaintext, AAD);
+aead_encrypt(aes_256_gcm, Key, Nonce, Plaintext, AAD) when byte_size(Key) =:= 32 ->
+  ecu_aes_gcm:encrypt(Key, Nonce, Plaintext, AAD).
 -else.
-aead_encrypt(chacha20_poly1305, Key, Nonce, Plaintext, AAD) ->
+aead_encrypt(Alg, Key, Nonce, Plaintext, AAD) when
+  Alg =:= chacha20_poly1305; Alg =:= aes_128_gcm; Alg =:= aes_256_gcm
+->
   case is_crypto_available() of
     true ->
-      crypto:crypto_one_time_aead(chacha20_poly1305, Key, Nonce, Plaintext, AAD, true);
+      crypto:crypto_one_time_aead(Alg, Key, Nonce, Plaintext, AAD, true);
     false ->
-      ecu_chacha20_poly1305:encrypt(Key, Nonce, Plaintext, AAD)
+      case Alg of
+        chacha20_poly1305 ->
+          ecu_chacha20_poly1305:encrypt(Key, Nonce, Plaintext, AAD);
+        aes_128_gcm when byte_size(Key) =:= 16 ->
+          ecu_aes_gcm:encrypt(Key, Nonce, Plaintext, AAD);
+        aes_256_gcm when byte_size(Key) =:= 32 ->
+          ecu_aes_gcm:encrypt(Key, Nonce, Plaintext, AAD)
+      end
   end.
 -endif.
 
 -spec aead_decrypt(
-  chacha20_poly1305,
-  <<_:256>>,
-  <<_:96>>,
+  chacha20_poly1305 | aes_128_gcm | aes_256_gcm,
+  binary(),
+  binary(),
   binary(),
   binary(),
   <<_:128>>
 ) -> {ok, binary()} | error.
 -ifdef(ECU_NO_CRYPTO).
 aead_decrypt(chacha20_poly1305, Key, Nonce, Ciphertext, AAD, Tag) ->
-  ecu_chacha20_poly1305:decrypt(Key, Nonce, Ciphertext, AAD, Tag).
+  ecu_chacha20_poly1305:decrypt(Key, Nonce, Ciphertext, AAD, Tag);
+aead_decrypt(aes_128_gcm, Key, Nonce, Ciphertext, AAD, Tag) when byte_size(Key) =:= 16 ->
+  ecu_aes_gcm:decrypt(Key, Nonce, Ciphertext, AAD, Tag);
+aead_decrypt(aes_256_gcm, Key, Nonce, Ciphertext, AAD, Tag) when byte_size(Key) =:= 32 ->
+  ecu_aes_gcm:decrypt(Key, Nonce, Ciphertext, AAD, Tag).
 -else.
-aead_decrypt(chacha20_poly1305, Key, Nonce, Ciphertext, AAD, Tag) ->
+aead_decrypt(Alg, Key, Nonce, Ciphertext, AAD, Tag) when
+  Alg =:= chacha20_poly1305; Alg =:= aes_128_gcm; Alg =:= aes_256_gcm
+->
   case is_crypto_available() of
     true ->
-      case crypto:crypto_one_time_aead(chacha20_poly1305, Key, Nonce, Ciphertext, AAD, Tag, false) of
+      case crypto:crypto_one_time_aead(Alg, Key, Nonce, Ciphertext, AAD, Tag, false) of
         Plaintext when is_binary(Plaintext) -> {ok, Plaintext};
         error -> error
       end;
     false ->
-      ecu_chacha20_poly1305:decrypt(Key, Nonce, Ciphertext, AAD, Tag)
+      case Alg of
+        chacha20_poly1305 ->
+          ecu_chacha20_poly1305:decrypt(Key, Nonce, Ciphertext, AAD, Tag);
+        aes_128_gcm when byte_size(Key) =:= 16 ->
+          ecu_aes_gcm:decrypt(Key, Nonce, Ciphertext, AAD, Tag);
+        aes_256_gcm when byte_size(Key) =:= 32 ->
+          ecu_aes_gcm:decrypt(Key, Nonce, Ciphertext, AAD, Tag)
+      end
   end.
 -endif.
 
