@@ -44,7 +44,8 @@ list_suites() ->
     ristretto255,
     age,
     nist_ec,
-    chacha20_poly1305
+    chacha20_poly1305,
+    aes_gcm
   ].
 
 -spec get_benchmarks(atom() | string() | binary()) -> [ecu_bench_runner:bench_def()].
@@ -109,7 +110,8 @@ all_benchmarks() ->
     ristretto255_benchmarks(),
     age_benchmarks(),
     chacha20_poly1305_benchmarks(),
-    nist_ec_benchmarks()
+    nist_ec_benchmarks(),
+    aes_gcm_benchmarks()
   ]).
 
 %% ===================================================================
@@ -3307,6 +3309,133 @@ nist_ec_benchmarks() ->
             []
         end,
       Base ++ OtpRfcBenches;
+    _ ->
+      []
+  end.
+
+%% ===================================================================
+%% AES-GCM (FIPS 197 + NIST SP 800-38D)
+%% ===================================================================
+
+aes_gcm_benchmarks() ->
+  case code:ensure_loaded(ecu_aes_gcm) of
+    {module, ecu_aes_gcm} ->
+      K128 = <<16#11111111111111111111111111111111:128>>,
+      K256 = <<16#2222222222222222222222222222222222222222222222222222222222222222:256>>,
+      IV = <<16#333333333333333333333333:96>>,
+      AAD = <<"benchmark-aad">>,
+      PT1K = binary:copy(<<16#42>>, 1024),
+      PT64K = binary:copy(<<16#42>>, 65536),
+      {CT128_1K, Tag128_1K} = ecu_aes_gcm:encrypt(K128, IV, PT1K, AAD),
+      {CT128_64K, Tag128_64K} = ecu_aes_gcm:encrypt(K128, IV, PT64K, AAD),
+      {CT256_1K, Tag256_1K} = ecu_aes_gcm:encrypt(K256, IV, PT1K, AAD),
+      {CT256_64K, Tag256_64K} = ecu_aes_gcm:encrypt(K256, IV, PT64K, AAD),
+      [
+        #{
+          id => aes_128_gcm_encrypt_1k_pure,
+          name => <<"AES-128-GCM Encrypt 1 KiB (Pure Erlang)">>,
+          group => aes_gcm,
+          run => fun() -> ecu_aes_gcm:encrypt(K128, IV, PT1K, AAD) end
+        },
+        #{
+          id => aes_128_gcm_decrypt_1k_pure,
+          name => <<"AES-128-GCM Decrypt 1 KiB (Pure Erlang)">>,
+          group => aes_gcm,
+          run => fun() -> ecu_aes_gcm:decrypt(K128, IV, CT128_1K, AAD, Tag128_1K) end
+        },
+        #{
+          id => aes_128_gcm_encrypt_64k_pure,
+          name => <<"AES-128-GCM Encrypt 64 KiB (Pure Erlang)">>,
+          group => aes_gcm,
+          run => fun() -> ecu_aes_gcm:encrypt(K128, IV, PT64K, AAD) end
+        },
+        #{
+          id => aes_128_gcm_decrypt_64k_pure,
+          name => <<"AES-128-GCM Decrypt 64 KiB (Pure Erlang)">>,
+          group => aes_gcm,
+          run => fun() -> ecu_aes_gcm:decrypt(K128, IV, CT128_64K, AAD, Tag128_64K) end
+        },
+        #{
+          id => aes_256_gcm_encrypt_1k_pure,
+          name => <<"AES-256-GCM Encrypt 1 KiB (Pure Erlang)">>,
+          group => aes_gcm,
+          run => fun() -> ecu_aes_gcm:encrypt(K256, IV, PT1K, AAD) end
+        },
+        #{
+          id => aes_256_gcm_decrypt_1k_pure,
+          name => <<"AES-256-GCM Decrypt 1 KiB (Pure Erlang)">>,
+          group => aes_gcm,
+          run => fun() -> ecu_aes_gcm:decrypt(K256, IV, CT256_1K, AAD, Tag256_1K) end
+        },
+        #{
+          id => aes_256_gcm_encrypt_64k_pure,
+          name => <<"AES-256-GCM Encrypt 64 KiB (Pure Erlang)">>,
+          group => aes_gcm,
+          run => fun() -> ecu_aes_gcm:encrypt(K256, IV, PT64K, AAD) end
+        },
+        #{
+          id => aes_256_gcm_decrypt_64k_pure,
+          name => <<"AES-256-GCM Decrypt 64 KiB (Pure Erlang)">>,
+          group => aes_gcm,
+          run => fun() -> ecu_aes_gcm:decrypt(K256, IV, CT256_64K, AAD, Tag256_64K) end
+        },
+        #{
+          id => aes_128_gcm_encrypt_1k_otp,
+          name => <<"AES-128-GCM Encrypt 1 KiB (OTP crypto)">>,
+          group => aes_gcm,
+          run => fun() -> crypto:crypto_one_time_aead(aes_128_gcm, K128, IV, PT1K, AAD, true) end
+        },
+        #{
+          id => aes_128_gcm_decrypt_1k_otp,
+          name => <<"AES-128-GCM Decrypt 1 KiB (OTP crypto)">>,
+          group => aes_gcm,
+          run => fun() ->
+            crypto:crypto_one_time_aead(aes_128_gcm, K128, IV, CT128_1K, AAD, Tag128_1K, false)
+          end
+        },
+        #{
+          id => aes_128_gcm_encrypt_64k_otp,
+          name => <<"AES-128-GCM Encrypt 64 KiB (OTP crypto)">>,
+          group => aes_gcm,
+          run => fun() -> crypto:crypto_one_time_aead(aes_128_gcm, K128, IV, PT64K, AAD, true) end
+        },
+        #{
+          id => aes_128_gcm_decrypt_64k_otp,
+          name => <<"AES-128-GCM Decrypt 64 KiB (OTP crypto)">>,
+          group => aes_gcm,
+          run => fun() ->
+            crypto:crypto_one_time_aead(aes_128_gcm, K128, IV, CT128_64K, AAD, Tag128_64K, false)
+          end
+        },
+        #{
+          id => aes_256_gcm_encrypt_1k_otp,
+          name => <<"AES-256-GCM Encrypt 1 KiB (OTP crypto)">>,
+          group => aes_gcm,
+          run => fun() -> crypto:crypto_one_time_aead(aes_256_gcm, K256, IV, PT1K, AAD, true) end
+        },
+        #{
+          id => aes_256_gcm_decrypt_1k_otp,
+          name => <<"AES-256-GCM Decrypt 1 KiB (OTP crypto)">>,
+          group => aes_gcm,
+          run => fun() ->
+            crypto:crypto_one_time_aead(aes_256_gcm, K256, IV, CT256_1K, AAD, Tag256_1K, false)
+          end
+        },
+        #{
+          id => aes_256_gcm_encrypt_64k_otp,
+          name => <<"AES-256-GCM Encrypt 64 KiB (OTP crypto)">>,
+          group => aes_gcm,
+          run => fun() -> crypto:crypto_one_time_aead(aes_256_gcm, K256, IV, PT64K, AAD, true) end
+        },
+        #{
+          id => aes_256_gcm_decrypt_64k_otp,
+          name => <<"AES-256-GCM Decrypt 64 KiB (OTP crypto)">>,
+          group => aes_gcm,
+          run => fun() ->
+            crypto:crypto_one_time_aead(aes_256_gcm, K256, IV, CT256_64K, AAD, Tag256_64K, false)
+          end
+        }
+      ];
     _ ->
       []
   end.

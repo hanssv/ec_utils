@@ -435,7 +435,7 @@ This document outlines planned enhancements, cryptographic extensions, and archi
 
 ---
 
-## 31. Pure-Erlang AES-GCM (`ecu_aes_gcm`)
+## 31. Pure-Erlang AES-GCM (`ecu_aes_gcm`) `[Completed]`
 
 - **Standard**: NIST SP 800-38D (AES-128/256-GCM).
 - **Goal**: Add pure-Erlang AES-GCM with `ecu_compat` AEAD dispatch and OTP `crypto` differential verification.

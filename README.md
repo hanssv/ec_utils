@@ -370,6 +370,21 @@ Pure-Erlang NIST P-256 (`secp256r1`) and P-384 (`secp384r1`) curve arithmetic (`
 {ok, ServerSS} = ecu_rfc10042:client_finish(ClientState, QS).
 ```
 
+### Authenticated Encryption (`ecu_aes_gcm` & `ecu_chacha20_poly1305`)
+
+Pure-Erlang AES-128/256-GCM (FIPS 197 + NIST SP 800-38D) and ChaCha20-Poly1305 (RFC 8439), with transparent OTP `crypto` dispatch via `ecu_compat`:
+
+```erlang
+Key = crypto:strong_rand_bytes(32),
+IV = crypto:strong_rand_bytes(12),
+{CT, Tag} = ecu_aes_gcm:encrypt(Key, IV, <<"Secret payload">>, <<"aad">>),
+{ok, <<"Secret payload">>} = ecu_aes_gcm:decrypt(Key, IV, CT, <<"aad">>, Tag),
+
+%% Or dispatch through ecu_compat (uses OTP crypto when available)
+{CT2, Tag2} = ecu_compat:aead_encrypt(aes_256_gcm, Key, IV, <<"Secret">>, <<"aad">>),
+{ok, <<"Secret">>} = ecu_compat:aead_decrypt(aes_256_gcm, Key, IV, CT2, <<"aad">>, Tag2).
+```
+
 ### Quantum-Resistant Key Encapsulation (ML-KEM / FIPS 203) & Hybrid Key Exchange
 
 Pure-Erlang implementation of the NIST Post-Quantum Cryptography Standard FIPS 203 (ML-KEM-512, ML-KEM-768, ML-KEM-1024), plus hybrid classical/post-quantum key exchange combining X25519 with ML-KEM-768:
@@ -1144,6 +1159,14 @@ the library incorporates key algorithmic optimizations:
 | **rfc10042 mlkem1024nistp384 client** | 381 µs | **1.60 ms** | 4.19× | — | — |
 | **rfc10042 mlkem768x25519 server** | 133 µs | **1.16 ms** | 8.70× | — | — |
 | **rfc10042 mlkem768x25519 client** | 171 µs | **698 µs** | 4.07× | — | — |
+| **aes-128-gcm encrypt (1 KiB)** | 0.66 µs | **85.6 µs** | 130× | — | — |
+| **aes-128-gcm decrypt (1 KiB)** | 0.65 µs | **85.3 µs** | 131× | — | — |
+| **aes-128-gcm encrypt (64 KiB)** | 9.21 µs | **5.60 ms** | 608× | — | — |
+| **aes-128-gcm decrypt (64 KiB)** | 9.11 µs | **5.47 ms** | 601× | — | — |
+| **aes-256-gcm encrypt (1 KiB)** | 0.72 µs | **101 µs** | 140× | — | — |
+| **aes-256-gcm decrypt (1 KiB)** | 0.68 µs | **101 µs** | 148× | — | — |
+| **aes-256-gcm encrypt (64 KiB)** | 10.8 µs | **6.26 ms** | 582× | — | — |
+| **aes-256-gcm decrypt (64 KiB)** | 10.6 µs | **6.10 ms** | 573× | — | — |
 
 *Notes:*
 - *Pure Erlang point addition is faster than `enacl` because calling the NIF incurs marshalling and point decompression overhead.*
@@ -1204,6 +1227,7 @@ See [ROADMAP.md](ROADMAP.md) for details on completed milestones and planned cry
 - **Ristretto255 (RFC 9496)**: Prime-order Curve25519 group (`encode`, `decode`, `from_uniform_bytes`, `hash_from_bytes`, group arithmetic) `[Completed]`.
 - **`age` v1 & Post-Quantum File Encryption**: Pure-Erlang `age-encryption.org/v1` (`ecu_age` + `ecu_chacha20_poly1305`) with X25519 and Post-Quantum `mlkem768x25519` (X-Wing + HPKE Base Mode) recipients and 64 KiB STREAM AEAD `[Completed]`.
 - **NIST P-256 / P-384 & RFC 10042 Hybrid KEX**: Pure-Erlang `secp256r1` (`ecu_p256`) and `secp384r1` (`ecu_p384`) ECDH with compressed/uncompressed SEC1 points, plus RFC 10042 `mlkem768nistp256-sha256`, `mlkem1024nistp384-sha384`, and `mlkem768x25519-sha256` (`ecu_rfc10042`) `[Completed]`.
+- **Pure-Erlang AES-GCM (`ecu_aes_gcm`)**: FIPS 197 + NIST SP 800-38D AES-128/256-GCM with 4-bit GHASH precomputation and `ecu_compat` AEAD dispatch `[Completed]`.
 
 Security Considerations & Limitations
 -------------------------------------
